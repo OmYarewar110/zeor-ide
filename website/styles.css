@@ -1,6 +1,7 @@
 /* Zeor IDE Product Website — Graphite Design System */
 
 :root {
+  color-scheme: dark;
   --bg-deepest: #0f0f10;
   --bg-page: #141415;
   --bg-card: #19191b;
@@ -46,6 +47,7 @@ body {
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 24px;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -755,6 +757,11 @@ button {
   overflow-x: auto;
 }
 
+.cli-box code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .copy-btn {
   height: 28px;
   padding: 0 10px;
@@ -769,6 +776,35 @@ button {
 .copy-btn:hover {
   background: var(--bg-raised);
   color: var(--text-primary);
+}
+
+/* Dark Graphite Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(237, 237, 237, 0.16);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(237, 237, 237, 0.28);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* Footer */

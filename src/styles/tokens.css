@@ -1,6 +1,7 @@
 /* Zeor IDE Design Tokens — calibrated Graphite ramp & unslop motion */
 
 :root {
+  color-scheme: dark;
   --bg-deepest: #0f0f10;
   --bg-page: #141415;
   --bg-card: #19191b;
@@ -914,8 +915,8 @@ button {
 
 /* Scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -923,10 +924,20 @@ button {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(237, 237, 237, 0.12);
-  border-radius: 4px;
+  background: rgba(237, 237, 237, 0.14);
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(237, 237, 237, 0.22);
+  background: rgba(237, 237, 237, 0.24);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
