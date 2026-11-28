@@ -1,0 +1,69 @@
+{
+  "name": "zeor-ide",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Zeor IDE — Rust-native agentic AI desktop IDE with multi-provider LLMs, Monaco Editor, ConPTY terminal, self-evolving RAG memory, and in-harness vision.",
+  "keywords": [
+    "zeor-ide",
+    "ai-ide",
+    "agentic-ide",
+    "tauri-v2",
+    "rust",
+    "react",
+    "typescript",
+    "monaco-editor",
+    "xterm",
+    "local-llm",
+    "ollama",
+    "mcp",
+    "rag",
+    "code-editor",
+    "desktop-ide"
+  ],
+  "author": "Om Yarewar <OmYarewar110>",
+  "homepage": "https://github.com/OmYarewar110/zeor-ide#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OmYarewar110/zeor-ide.git"
+  },
+  "bugs": {
+    "url": "https://github.com/OmYarewar110/zeor-ide/issues"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "tauri:dev": "powershell -ExecutionPolicy Bypass -File scripts/dev.ps1",
+    "tauri:build": "powershell -ExecutionPolicy Bypass -File scripts/build.ps1"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "@monaco-editor/react": "^4.7.0",
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "lucide-react": "^1.82.0",
+    "mermaid": "^12.4.0",
+    "monaco-editor": "^0.58.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.0"
+  }
+}

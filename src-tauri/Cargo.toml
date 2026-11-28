@@ -1,0 +1,27 @@
+[workspace]
+members = [".", "zeor-core"]
+resolver = "2"
+
+[package]
+name = "zeor-ide"
+version = "0.1.0"
+description = "Zeor IDE — Agentic AI Desktop IDE"
+authors = ["Zeor IDE"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+zeor-core = { path = "zeor-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+panic = "abort"
+strip = "symbols"
