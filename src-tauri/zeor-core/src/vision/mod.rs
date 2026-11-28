@@ -201,6 +201,7 @@ pub struct VisionManager {
     browser: HarnessBrowserManager,
     config: Mutex<VisionConfig>,
     rag: Mutex<ScreenshotRagStore>,
+    cached_hw: Mutex<Option<VisionHardwareProfile>>,
 }
 
 impl VisionManager {
@@ -233,6 +234,7 @@ impl VisionManager {
             browser: HarnessBrowserManager::new(),
             config: Mutex::new(config),
             rag: Mutex::new(rag),
+            cached_hw: Mutex::new(None),
         }
     }
 
@@ -314,8 +316,18 @@ impl VisionManager {
     }
 
     pub fn hardware_profile(&self) -> VisionHardwareProfile {
+        if let Some(cached) = self.cached_hw.lock().clone() {
+            return cached;
+        }
+        self.refresh_hardware_profile()
+    }
+
+    pub fn refresh_hardware_profile(&self) -> VisionHardwareProfile {
         let override_py = self.config.lock().python_override.clone();
-        detect_hardware_profile(override_py.as_deref(), &self.config.lock().model_id)
+        let model_id = self.config.lock().model_id.clone();
+        let hw = detect_hardware_profile(override_py.as_deref(), &model_id);
+        *self.cached_hw.lock() = Some(hw.clone());
+        hw
     }
 
     pub fn effective_params(&self, hw: &VisionHardwareProfile) -> VisionEffectiveParams {
@@ -613,7 +625,7 @@ impl VisionManager {
 
     /// Pre-warms / downloads `xiaomi-research/Xiaomi-OCR-0` using detected CPU/GPU parameters.
     pub fn prepare_model(&self) -> ZeorResult<VisionAnalyzeOutput> {
-        let hw = self.hardware_profile();
+        let hw = self.refresh_hardware_profile();
         let params = self.effective_params(&hw);
         let Some(py) = hw.python_path.as_deref() else {
             return Err(ZeorError::new(
@@ -1054,9 +1066,7 @@ pub fn detect_hardware_profile(python_override: Option<&str>, model_id: &str) ->
     let (total_ram_mb, available_ram_mb) = detect_system_ram_mb();
     let (has_cuda, mut gpu_name, gpu_vram_mb) = detect_nvidia_gpu();
     if !has_cuda && gpu_name == "None" {
-        if let Some(adapter) = detect_windows_display_adapter() {
-            gpu_name = adapter;
-        }
+        gpu_name = "Integrated / System Display".to_string();
     }
     let python_path = find_working_python(python_override);
     let (torch_installed, transformers_installed, py_cuda) = python_path
@@ -1233,7 +1243,7 @@ fn probe_python_vision_deps(py: &str) -> (bool, bool, bool) {
     let mut cmd = Command::new(py);
     cmd.args([
         "-c",
-        "import importlib.util; t=importlib.util.find_spec('torch') is not None; f=importlib.util.find_spec('transformers') is not None; c=0\nif t:\n import torch; c=int(torch.cuda.is_available())\nprint(int(t), int(f), c)",
+        "import importlib.util; print(int(importlib.util.find_spec('torch') is not None), int(importlib.util.find_spec('transformers') is not None))",
     ]);
     #[cfg(windows)]
     {
@@ -1272,30 +1282,6 @@ fn detect_nvidia_gpu() -> (bool, String, u64) {
         }
     }
     (false, "None".to_string(), 0)
-}
-
-fn detect_windows_display_adapter() -> Option<String> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let mut cmd = Command::new("powershell");
-        cmd.args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "(Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name)",
-        ]);
-        cmd.creation_flags(0x08000000);
-        if let Ok(out) = cmd.output() {
-            if out.status.success() {
-                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !s.is_empty() {
-                    return Some(s);
-                }
-            }
-        }
-    }
-    None
 }
 
 fn detect_system_ram_mb() -> (u64, u64) {

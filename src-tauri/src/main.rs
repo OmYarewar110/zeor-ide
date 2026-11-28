@@ -3,6 +3,7 @@
 mod commands;
 
 use commands::AppState;
+use std::sync::Arc;
 use tauri::Manager;
 use zeor_core::agent_runtime::AgentOrchestrator;
 use zeor_core::ai_providers::config::default_config_dir;
@@ -33,21 +34,32 @@ fn main() {
     let evolve = EvolveEngine::new(&cfg_dir);
     let vision = VisionManager::new(&cfg_dir);
 
+    let shared_state = Arc::new(AppState {
+        providers,
+        workspace,
+        terminals,
+        agent,
+        skills,
+        memory,
+        artifacts,
+        mcp,
+        checkpoints,
+        usage,
+        evolve,
+        vision,
+    });
+    let warm_state = Arc::clone(&shared_state);
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState {
-            providers,
-            workspace,
-            terminals,
-            agent,
-            skills,
-            memory,
-            artifacts,
-            mcp,
-            checkpoints,
-            usage,
-            evolve,
-            vision,
+        .manage(shared_state)
+        .setup(move |_app| {
+            // Warm vision hardware probe off the UI thread after startup choreography completes
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                let _ = warm_state.vision.hardware_profile();
+            });
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_provider_presets,
@@ -133,7 +145,7 @@ fn main() {
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
-                let state = window.state::<AppState>();
+                let state = window.state::<Arc<AppState>>();
                 state.terminals.close_all();
                 state.vision.close_browser();
             }

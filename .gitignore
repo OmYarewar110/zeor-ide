@@ -26,3 +26,6 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 *.swp
+
+# Local showcase captures
+screenshots/

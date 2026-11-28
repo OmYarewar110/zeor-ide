@@ -146,16 +146,11 @@ export function App() {
 
   const refreshProvidersAndProjects = useCallback(async () => {
     if (!isTauriRuntime()) return;
-    const [presetList, provResp, recents, shells, currentMode, mcpSnap, skillsList, evoSnap, visSnap] = await Promise.all([
+    const [presetList, provResp, recents, currentMode] = await Promise.all([
       ipc.getProviderPresets(),
       ipc.listProviders(),
       ipc.listRecentProjects(),
-      ipc.listShellProfiles(),
       ipc.getAgentMode(),
-      ipc.getMcpRegistry(),
-      ipc.listInstalledSkills().catch(() => [] as InstalledDiskSkill[]),
-      ipc.getEvolveSnapshot().catch(() => null),
-      ipc.getVisionSnapshot().catch(() => null),
     ]);
     setPresets(presetList);
     setProviders(provResp.providers);
@@ -168,17 +163,27 @@ export function App() {
       }
     }
     setRecentProjects(recents);
-    setShellProfiles(shells);
     setMode(currentMode);
-    setMcpRegistry(mcpSnap);
-    setDiskSkills(skillsList);
-    if (evoSnap) setEvolveSnapshot(evoSnap);
-    if (visSnap) setVisionSnapshot(visSnap);
   }, []);
 
   useEffect(() => {
     void refreshProvidersAndProjects();
   }, [refreshProvidersAndProjects]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    // Defer non-critical background registries until after startup logo zoom completes
+    const timer = window.setTimeout(() => {
+      void Promise.all([
+        ipc.listShellProfiles().then(setShellProfiles).catch(() => {}),
+        ipc.getMcpRegistry().then(setMcpRegistry).catch(() => {}),
+        ipc.listInstalledSkills().then(setDiskSkills).catch(() => {}),
+        ipc.getEvolveSnapshot().then((s) => s && setEvolveSnapshot(s)).catch(() => {}),
+        ipc.getVisionSnapshot().then((v) => v && setVisionSnapshot(v)).catch(() => {}),
+      ]);
+    }, 1250);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const refreshTree = useCallback(async () => {
     if (!isTauriRuntime() || !workspacePath) return;

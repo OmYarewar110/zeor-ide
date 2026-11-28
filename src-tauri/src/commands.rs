@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 use zeor_core::agent_runtime::modes::AgentMode;
 use zeor_core::agent_runtime::{AgentOrchestrator, TurnExtras};
@@ -72,15 +73,31 @@ struct TerminalExitPayload {
     session_id: String,
 }
 
+async fn run_blocking<T: Send + 'static, F: FnOnce(Arc<AppState>) -> ZeorResult<T> + Send + 'static>(
+    state: &State<'_, Arc<AppState>>,
+    f: F,
+) -> ZeorResult<T> {
+    let st = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || f(st))
+        .await
+        .map_err(|e| {
+            zeor_core::error::ZeorError::new(
+                "TASK_JOIN_ERROR",
+                format!("Background worker failed: {e}"),
+                false,
+            )
+        })?
+}
+
 // ── AI Providers ─────────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn get_provider_presets(state: State<'_, AppState>) -> Vec<ProviderPreset> {
+pub fn get_provider_presets(state: State<'_, std::sync::Arc<AppState>>) -> Vec<ProviderPreset> {
     state.providers.presets()
 }
 
 #[tauri::command]
-pub fn list_providers(state: State<'_, AppState>) -> ProvidersListResponse {
+pub fn list_providers(state: State<'_, std::sync::Arc<AppState>>) -> ProvidersListResponse {
     let (providers, active_id) = state.providers.list_summaries();
     ProvidersListResponse {
         providers,
@@ -90,7 +107,7 @@ pub fn list_providers(state: State<'_, AppState>) -> ProvidersListResponse {
 
 #[tauri::command]
 pub fn save_provider(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     config: ProviderConfig,
     set_active: bool,
 ) -> ZeorResult<ProviderSummary> {
@@ -98,18 +115,18 @@ pub fn save_provider(
 }
 
 #[tauri::command]
-pub fn set_active_provider(state: State<'_, AppState>, id: String) -> ZeorResult<()> {
+pub fn set_active_provider(state: State<'_, std::sync::Arc<AppState>>, id: String) -> ZeorResult<()> {
     state.providers.set_active_provider(&id)
 }
 
 #[tauri::command]
-pub fn delete_provider(state: State<'_, AppState>, id: String) -> ZeorResult<()> {
+pub fn delete_provider(state: State<'_, std::sync::Arc<AppState>>, id: String) -> ZeorResult<()> {
     state.providers.delete_provider(&id)
 }
 
 #[tauri::command]
 pub async fn test_provider_connection(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     config: ProviderConfig,
 ) -> ZeorResult<ConnectionCheckResult> {
     state.providers.test_connection(&config).await
@@ -118,13 +135,13 @@ pub async fn test_provider_connection(
 // ── Workspace & Filesystem ───────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn list_recent_projects(state: State<'_, AppState>) -> ZeorResult<Vec<RecentProject>> {
+pub fn list_recent_projects(state: State<'_, std::sync::Arc<AppState>>) -> ZeorResult<Vec<RecentProject>> {
     state.workspace.list_recent_projects()
 }
 
 #[tauri::command]
 pub fn create_project(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     parent_dir: String,
     name: String,
     template: ProjectTemplate,
@@ -134,53 +151,59 @@ pub fn create_project(
 }
 
 #[tauri::command]
-pub fn open_workspace(
+pub async fn open_workspace(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     path: String,
 ) -> ZeorResult<String> {
-    let app_handle = app.clone();
-    let app_term = app.clone();
-    state.terminals.set_harness_sink(move |data| {
-        let _ = app_term.emit(
-            "terminal:output",
-            TerminalOutputPayload {
-                session_id: "zeor-harness".to_string(),
-                data,
-            },
-        );
-    });
-    let opened = state.workspace.open_workspace(&path, move || {
-        let _ = app_handle.emit("workspace:fs_changed", ());
-    })?;
-    state.vision.bind_workspace(&opened);
-    Ok(opened.to_string_lossy().to_string())
+    run_blocking(&state, move |st| {
+        let app_handle = app.clone();
+        let app_term = app.clone();
+        st.terminals.set_harness_sink(move |data| {
+            let _ = app_term.emit(
+                "terminal:output",
+                TerminalOutputPayload {
+                    session_id: "zeor-harness".to_string(),
+                    data,
+                },
+            );
+        });
+        let opened = st.workspace.open_workspace(&path, move || {
+            let _ = app_handle.emit("workspace:fs_changed", ());
+        })?;
+        st.vision.bind_workspace(&opened);
+        Ok(opened.to_string_lossy().to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn read_tree(state: State<'_, AppState>, include_ignored: bool) -> ZeorResult<Vec<FileNode>> {
-    state.workspace.read_tree(include_ignored)
+pub async fn read_tree(
+    state: State<'_, std::sync::Arc<AppState>>,
+    include_ignored: bool,
+) -> ZeorResult<Vec<FileNode>> {
+    run_blocking(&state, move |st| st.workspace.read_tree(include_ignored)).await
 }
 
 #[tauri::command]
-pub fn read_file(state: State<'_, AppState>, path: String) -> ZeorResult<String> {
+pub fn read_file(state: State<'_, std::sync::Arc<AppState>>, path: String) -> ZeorResult<String> {
     state.workspace.read_file(&path)
 }
 
 #[tauri::command]
-pub fn read_file_binary(state: State<'_, AppState>, path: String) -> ZeorResult<FileBinaryPayload> {
+pub fn read_file_binary(state: State<'_, std::sync::Arc<AppState>>, path: String) -> ZeorResult<FileBinaryPayload> {
     state.workspace.read_file_binary(&path)
 }
 
 #[tauri::command]
-pub fn write_file(state: State<'_, AppState>, path: String, content: String) -> ZeorResult<String> {
+pub fn write_file(state: State<'_, std::sync::Arc<AppState>>, path: String, content: String) -> ZeorResult<String> {
     let written = state.workspace.write_file(&path, &content)?;
     Ok(written.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 pub fn create_entry(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     path: String,
     is_dir: bool,
 ) -> ZeorResult<String> {
@@ -190,7 +213,7 @@ pub fn create_entry(
 
 #[tauri::command]
 pub fn rename_entry(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     from: String,
     to: String,
 ) -> ZeorResult<String> {
@@ -199,30 +222,35 @@ pub fn rename_entry(
 }
 
 #[tauri::command]
-pub fn delete_entry(state: State<'_, AppState>, path: String) -> ZeorResult<()> {
+pub fn delete_entry(state: State<'_, std::sync::Arc<AppState>>, path: String) -> ZeorResult<()> {
     state.workspace.delete_entry(&path)
 }
 
 #[tauri::command]
-pub fn search_workspace(
-    state: State<'_, AppState>,
+pub async fn search_workspace(
+    state: State<'_, std::sync::Arc<AppState>>,
     query: String,
     max_results: Option<usize>,
 ) -> ZeorResult<Vec<SearchMatch>> {
-    state.workspace.search(&query, max_results.unwrap_or(100))
+    run_blocking(&state, move |st| {
+        st.workspace.search(&query, max_results.unwrap_or(100))
+    })
+    .await
 }
 
 // ── Integrated PTY Terminal ──────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn list_shell_profiles(state: State<'_, AppState>) -> Vec<ShellProfile> {
-    state.terminals.list_profiles()
+pub async fn list_shell_profiles(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<Vec<ShellProfile>> {
+    run_blocking(&state, move |st| Ok(st.terminals.list_profiles())).await
 }
 
 #[tauri::command]
 pub fn spawn_terminal(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     profile_id: String,
     cols: u16,
     rows: u16,
@@ -246,7 +274,7 @@ pub fn spawn_terminal(
 
 #[tauri::command]
 pub fn write_terminal(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     session_id: String,
     data: String,
 ) -> ZeorResult<()> {
@@ -255,7 +283,7 @@ pub fn write_terminal(
 
 #[tauri::command]
 pub fn resize_terminal(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     session_id: String,
     cols: u16,
     rows: u16,
@@ -264,26 +292,26 @@ pub fn resize_terminal(
 }
 
 #[tauri::command]
-pub fn close_terminal(state: State<'_, AppState>, session_id: String) -> ZeorResult<()> {
+pub fn close_terminal(state: State<'_, std::sync::Arc<AppState>>, session_id: String) -> ZeorResult<()> {
     state.terminals.close(&session_id)
 }
 
 // ── Agent Runtime & Permission Modes ─────────────────────────────────────────
 
 #[tauri::command]
-pub fn get_agent_mode(state: State<'_, AppState>) -> AgentMode {
+pub fn get_agent_mode(state: State<'_, std::sync::Arc<AppState>>) -> AgentMode {
     state.agent.mode()
 }
 
 #[tauri::command]
-pub fn set_agent_mode(state: State<'_, AppState>, mode: AgentMode) -> AgentMode {
+pub fn set_agent_mode(state: State<'_, std::sync::Arc<AppState>>, mode: AgentMode) -> AgentMode {
     state.agent.set_mode(mode);
     mode
 }
 
 #[tauri::command]
 pub fn resolve_tool_approval(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     request_id: String,
     approved: bool,
 ) -> bool {
@@ -291,14 +319,14 @@ pub fn resolve_tool_approval(
 }
 
 #[tauri::command]
-pub fn cancel_agent_turn(state: State<'_, AppState>) {
+pub fn cancel_agent_turn(state: State<'_, std::sync::Arc<AppState>>) {
     state.agent.cancel_turn();
 }
 
 #[tauri::command]
 pub async fn start_agent_turn(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     turn_id: String,
     thread_id: Option<String>,
     provider_id: Option<String>,
@@ -345,14 +373,14 @@ pub async fn start_agent_turn(
 // ── Persistent Chat Sessions ─────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn list_chat_sessions(state: State<'_, AppState>) -> ZeorResult<Vec<ChatSessionRecord>> {
+pub fn list_chat_sessions(state: State<'_, std::sync::Arc<AppState>>) -> ZeorResult<Vec<ChatSessionRecord>> {
     let root = state.workspace.active_root()?;
     Ok(state.memory.list_sessions(&root))
 }
 
 #[tauri::command]
 pub fn save_chat_session(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     session: ChatSessionRecord,
 ) -> ZeorResult<Vec<ChatSessionRecord>> {
     let root = state.workspace.active_root()?;
@@ -361,7 +389,7 @@ pub fn save_chat_session(
 
 #[tauri::command]
 pub fn delete_chat_session(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     session_id: String,
 ) -> ZeorResult<Vec<ChatSessionRecord>> {
     let root = state.workspace.active_root()?;
@@ -370,7 +398,7 @@ pub fn delete_chat_session(
 
 #[tauri::command]
 pub fn fork_chat_session(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     source_session_id: String,
     up_to_message_count: Option<usize>,
     custom_title: Option<String>,
@@ -387,14 +415,14 @@ pub fn fork_chat_session(
 // ── Artifacts Vault ──────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn list_artifacts(state: State<'_, AppState>) -> ZeorResult<Vec<ArtifactRecord>> {
+pub fn list_artifacts(state: State<'_, std::sync::Arc<AppState>>) -> ZeorResult<Vec<ArtifactRecord>> {
     let root = state.workspace.active_root()?;
     Ok(state.artifacts.list(&root))
 }
 
 #[tauri::command]
 pub fn save_artifact(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     artifact: SaveArtifactInput,
 ) -> ZeorResult<ArtifactRecord> {
     let root = state.workspace.active_root()?;
@@ -403,7 +431,7 @@ pub fn save_artifact(
 
 #[tauri::command]
 pub fn delete_artifact(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
 ) -> ZeorResult<Vec<ArtifactRecord>> {
     let root = state.workspace.active_root()?;
@@ -412,7 +440,7 @@ pub fn delete_artifact(
 
 #[tauri::command]
 pub fn export_artifact_to_workspace(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
     target_path: Option<String>,
 ) -> ZeorResult<String> {
@@ -426,7 +454,7 @@ pub fn export_artifact_to_workspace(
 
 #[tauri::command]
 pub async fn web_search_query(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     query: String,
     max_results: Option<usize>,
 ) -> ZeorResult<Vec<WebSearchResult>> {
@@ -435,7 +463,7 @@ pub async fn web_search_query(
 
 #[tauri::command]
 pub async fn fetch_webpage_url(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     url: String,
     max_chars: Option<usize>,
 ) -> ZeorResult<WebPageContent> {
@@ -445,13 +473,15 @@ pub async fn fetch_webpage_url(
 // ── MCP Servers, Plugins & Store ─────────────────────────────────────────────
 
 #[tauri::command]
-pub fn get_mcp_registry(state: State<'_, AppState>) -> McpRegistrySnapshot {
-    state.mcp.snapshot()
+pub async fn get_mcp_registry(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<McpRegistrySnapshot> {
+    run_blocking(&state, move |st| Ok(st.mcp.snapshot())).await
 }
 
 #[tauri::command]
 pub async fn refresh_mcp_store_from_github(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     query: Option<String>,
 ) -> ZeorResult<McpRegistrySnapshot> {
     state.mcp.refresh_marketplace(query.as_deref()).await
@@ -459,7 +489,7 @@ pub async fn refresh_mcp_store_from_github(
 
 #[tauri::command]
 pub async fn install_store_item(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     catalog_id: String,
 ) -> ZeorResult<McpRegistrySnapshot> {
     state.mcp.install_from_catalog(&catalog_id).await
@@ -467,7 +497,7 @@ pub async fn install_store_item(
 
 #[tauri::command]
 pub fn save_mcp_server(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     server: McpServerRecord,
 ) -> ZeorResult<McpRegistrySnapshot> {
     state.mcp.save_server(server)
@@ -475,7 +505,7 @@ pub fn save_mcp_server(
 
 #[tauri::command]
 pub fn toggle_mcp_server(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
     enabled: bool,
 ) -> ZeorResult<McpRegistrySnapshot> {
@@ -484,7 +514,7 @@ pub fn toggle_mcp_server(
 
 #[tauri::command]
 pub fn delete_mcp_server(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
 ) -> ZeorResult<McpRegistrySnapshot> {
     state.mcp.delete_server(&id)
@@ -492,7 +522,7 @@ pub fn delete_mcp_server(
 
 #[tauri::command]
 pub async fn connect_mcp_server(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
 ) -> ZeorResult<McpRegistrySnapshot> {
     state.mcp.connect_and_list_tools(&id).await
@@ -500,7 +530,7 @@ pub async fn connect_mcp_server(
 
 #[tauri::command]
 pub fn save_agent_plugin(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     plugin: AgentPluginRecord,
 ) -> ZeorResult<McpRegistrySnapshot> {
     state.mcp.save_plugin(plugin)
@@ -508,7 +538,7 @@ pub fn save_agent_plugin(
 
 #[tauri::command]
 pub fn toggle_agent_plugin(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
     enabled: bool,
 ) -> ZeorResult<McpRegistrySnapshot> {
@@ -517,7 +547,7 @@ pub fn toggle_agent_plugin(
 
 #[tauri::command]
 pub fn delete_agent_plugin(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
 ) -> ZeorResult<McpRegistrySnapshot> {
     state.mcp.delete_plugin(&id)
@@ -527,7 +557,7 @@ pub fn delete_agent_plugin(
 
 #[tauri::command]
 pub fn list_checkpoints(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     thread_id: Option<String>,
 ) -> ZeorResult<Vec<CheckpointRecord>> {
     let root = state.workspace.active_root()?;
@@ -536,7 +566,7 @@ pub fn list_checkpoints(
 
 #[tauri::command]
 pub fn diff_checkpoint(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     checkpoint_id: String,
 ) -> ZeorResult<CheckpointDiffDetail> {
     let root = state.workspace.active_root()?;
@@ -545,7 +575,7 @@ pub fn diff_checkpoint(
 
 #[tauri::command]
 pub fn rollback_checkpoint(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     checkpoint_id: String,
 ) -> ZeorResult<RollbackOutcome> {
     let root = state.workspace.active_root()?;
@@ -553,20 +583,25 @@ pub fn rollback_checkpoint(
 }
 
 #[tauri::command]
-pub fn get_git_status(state: State<'_, AppState>) -> ZeorResult<GitStatusSnapshot> {
-    let root = state.workspace.active_root()?;
-    Ok(git_status_snapshot(&root))
+pub async fn get_git_status(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<GitStatusSnapshot> {
+    run_blocking(&state, move |st| {
+        let root = st.workspace.active_root()?;
+        Ok(git_status_snapshot(&root))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn git_init_workspace(state: State<'_, AppState>) -> ZeorResult<GitStatusSnapshot> {
+pub fn git_init_workspace(state: State<'_, std::sync::Arc<AppState>>) -> ZeorResult<GitStatusSnapshot> {
     let root = state.workspace.active_root()?;
     git_init_repo(&root)
 }
 
 #[tauri::command]
 pub fn git_checkout_workspace_branch(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     branch: String,
     create: bool,
 ) -> ZeorResult<GitStatusSnapshot> {
@@ -576,7 +611,7 @@ pub fn git_checkout_workspace_branch(
 
 #[tauri::command]
 pub fn git_commit_workspace(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     message: String,
     push: bool,
 ) -> ZeorResult<GitStatusSnapshot> {
@@ -586,7 +621,7 @@ pub fn git_commit_workspace(
 
 #[tauri::command]
 pub fn git_create_workspace_worktree(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     branch: String,
 ) -> ZeorResult<String> {
     let root = state.workspace.active_root()?;
@@ -596,7 +631,7 @@ pub fn git_create_workspace_worktree(
 
 #[tauri::command]
 pub fn git_remove_workspace_worktree(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     worktree_path: String,
 ) -> ZeorResult<GitStatusSnapshot> {
     let root = state.workspace.active_root()?;
@@ -604,12 +639,12 @@ pub fn git_remove_workspace_worktree(
 }
 
 #[tauri::command]
-pub fn get_usage_dashboard(state: State<'_, AppState>) -> UsageDashboardSnapshot {
+pub fn get_usage_dashboard(state: State<'_, std::sync::Arc<AppState>>) -> UsageDashboardSnapshot {
     state.usage.snapshot()
 }
 
 #[tauri::command]
-pub fn clear_usage_metrics(state: State<'_, AppState>) -> UsageDashboardSnapshot {
+pub fn clear_usage_metrics(state: State<'_, std::sync::Arc<AppState>>) -> UsageDashboardSnapshot {
     state.usage.clear();
     state.usage.snapshot()
 }
@@ -617,19 +652,23 @@ pub fn clear_usage_metrics(state: State<'_, AppState>) -> UsageDashboardSnapshot
 // ── Installed Disk & Workspace Skills Manager ────────────────────────────────
 
 #[tauri::command]
-pub fn list_installed_skills(state: State<'_, AppState>) -> Vec<InstalledDiskSkill> {
-    let root = state.workspace.active_root().ok();
-    let list = state.skills.list_installed_disk_skills(root.as_deref());
-    let mcp_snap = state.mcp.snapshot();
-    state
-        .evolve
-        .sync_skills_from_disk_and_plugins(&list, &mcp_snap.plugins);
-    list
+pub async fn list_installed_skills(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<Vec<InstalledDiskSkill>> {
+    run_blocking(&state, move |st| {
+        let root = st.workspace.active_root().ok();
+        let list = st.skills.list_installed_disk_skills(root.as_deref());
+        let mcp_snap = st.mcp.snapshot();
+        st.evolve
+            .sync_skills_from_disk_and_plugins(&list, &mcp_snap.plugins);
+        Ok(list)
+    })
+    .await
 }
 
 #[tauri::command]
 pub fn save_workspace_skill(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     name: String,
     description: String,
     body: String,
@@ -653,7 +692,7 @@ pub fn save_workspace_skill(
 
 #[tauri::command]
 pub fn toggle_disk_skill(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     path: String,
     enabled: bool,
 ) -> ZeorResult<Vec<InstalledDiskSkill>> {
@@ -670,7 +709,7 @@ pub fn toggle_disk_skill(
 
 #[tauri::command]
 pub fn delete_disk_skill(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     path: String,
 ) -> ZeorResult<Vec<InstalledDiskSkill>> {
     let root = state.workspace.active_root().ok();
@@ -685,19 +724,23 @@ pub fn delete_disk_skill(
 // ── Separated Self-Evolving Vector RAG & Custom Tools ────────────────────────
 
 #[tauri::command]
-pub fn get_evolve_snapshot(state: State<'_, AppState>) -> EvolveSnapshot {
-    let root = state.workspace.active_root().ok();
-    let list = state.skills.list_installed_disk_skills(root.as_deref());
-    let mcp_snap = state.mcp.snapshot();
-    state
-        .evolve
-        .sync_skills_from_disk_and_plugins(&list, &mcp_snap.plugins);
-    state.evolve.snapshot()
+pub async fn get_evolve_snapshot(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<EvolveSnapshot> {
+    run_blocking(&state, move |st| {
+        let root = st.workspace.active_root().ok();
+        let list = st.skills.list_installed_disk_skills(root.as_deref());
+        let mcp_snap = st.mcp.snapshot();
+        st.evolve
+            .sync_skills_from_disk_and_plugins(&list, &mcp_snap.plugins);
+        Ok(st.evolve.snapshot())
+    })
+    .await
 }
 
 #[tauri::command]
 pub fn toggle_evolve_skill(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id_or_name: String,
     enabled: bool,
 ) -> ZeorResult<EvolveSnapshot> {
@@ -709,7 +752,7 @@ pub fn toggle_evolve_skill(
 
 #[tauri::command]
 pub fn delete_evolve_skill(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id_or_name: String,
 ) -> ZeorResult<EvolveSnapshot> {
     let root = state.workspace.active_root().ok();
@@ -720,7 +763,7 @@ pub fn delete_evolve_skill(
 
 #[tauri::command]
 pub fn delete_custom_tool(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     name: String,
 ) -> ZeorResult<EvolveSnapshot> {
     state.evolve.delete_custom_tool(&name)
@@ -728,7 +771,7 @@ pub fn delete_custom_tool(
 
 #[tauri::command]
 pub fn delete_harness_pattern(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
 ) -> ZeorResult<EvolveSnapshot> {
     state.evolve.delete_harness_pattern(&id)
@@ -744,91 +787,99 @@ pub struct VisionCaptureAndAnalyzeResult {
 }
 
 #[tauri::command]
-pub fn get_vision_snapshot(state: State<'_, AppState>) -> VisionSnapshot {
-    state.vision.snapshot()
+pub async fn get_vision_snapshot(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<VisionSnapshot> {
+    run_blocking(&state, move |st| Ok(st.vision.snapshot())).await
 }
 
 #[tauri::command]
-pub fn update_vision_config(
-    state: State<'_, AppState>,
+pub async fn update_vision_config(
+    state: State<'_, std::sync::Arc<AppState>>,
     config: VisionConfig,
 ) -> ZeorResult<VisionSnapshot> {
-    state.vision.update_config(config)
+    run_blocking(&state, move |st| st.vision.update_config(config)).await
 }
 
 #[tauri::command]
-pub fn prepare_vision_model(state: State<'_, AppState>) -> ZeorResult<VisionAnalyzeOutput> {
-    state.vision.prepare_model()
+pub async fn prepare_vision_model(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<VisionAnalyzeOutput> {
+    run_blocking(&state, move |st| st.vision.prepare_model()).await
 }
 
 #[tauri::command]
-pub fn take_screen_capture_cmd(
-    state: State<'_, AppState>,
+pub async fn take_screen_capture_cmd(
+    state: State<'_, std::sync::Arc<AppState>>,
     target: String,
     note: Option<String>,
     analyze: Option<bool>,
 ) -> ZeorResult<VisionCaptureAndAnalyzeResult> {
-    let entry = state.vision.take_screen_capture(
-        &target,
-        None,
-        None,
-        Some("new"),
-        note.as_deref().unwrap_or(""),
-    )?;
-    if analyze.unwrap_or(true) {
-        let root = state.workspace.active_root().ok();
-        let (updated, analysis) =
-            state
-                .vision
-                .analyze_image(&entry.id, None, "vqa", root.as_deref())?;
-        return Ok(VisionCaptureAndAnalyzeResult {
-            entry: updated,
-            analysis: Some(analysis),
-        });
-    }
-    Ok(VisionCaptureAndAnalyzeResult {
-        entry,
-        analysis: None,
+    run_blocking(&state, move |st| {
+        let entry = st.vision.take_screen_capture(
+            &target,
+            None,
+            None,
+            Some("new"),
+            note.as_deref().unwrap_or(""),
+        )?;
+        if analyze.unwrap_or(true) {
+            let root = st.workspace.active_root().ok();
+            let (updated, analysis) =
+                st.vision
+                    .analyze_image(&entry.id, None, "vqa", root.as_deref())?;
+            return Ok(VisionCaptureAndAnalyzeResult {
+                entry: updated,
+                analysis: Some(analysis),
+            });
+        }
+        Ok(VisionCaptureAndAnalyzeResult {
+            entry,
+            analysis: None,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn capture_website_ss_cmd(
-    state: State<'_, AppState>,
+pub async fn capture_website_ss_cmd(
+    state: State<'_, std::sync::Arc<AppState>>,
     url: String,
     width: Option<u32>,
     height: Option<u32>,
     note: Option<String>,
     analyze: Option<bool>,
 ) -> ZeorResult<VisionCaptureAndAnalyzeResult> {
-    let entry = state.vision.capture_website(
-        &url,
-        width.unwrap_or(1440),
-        height.unwrap_or(900),
-        2500,
-        Some("new"),
-        note.as_deref().unwrap_or(""),
-    )?;
-    if analyze.unwrap_or(true) {
-        let root = state.workspace.active_root().ok();
-        let (updated, analysis) =
-            state
-                .vision
-                .analyze_image(&entry.id, None, "vqa", root.as_deref())?;
-        return Ok(VisionCaptureAndAnalyzeResult {
-            entry: updated,
-            analysis: Some(analysis),
-        });
-    }
-    Ok(VisionCaptureAndAnalyzeResult {
-        entry,
-        analysis: None,
+    run_blocking(&state, move |st| {
+        let entry = st.vision.capture_website(
+            &url,
+            width.unwrap_or(1440),
+            height.unwrap_or(900),
+            2500,
+            Some("new"),
+            note.as_deref().unwrap_or(""),
+        )?;
+        if analyze.unwrap_or(true) {
+            let root = st.workspace.active_root().ok();
+            let (updated, analysis) =
+                st.vision
+                    .analyze_image(&entry.id, None, "vqa", root.as_deref())?;
+            return Ok(VisionCaptureAndAnalyzeResult {
+                entry: updated,
+                analysis: Some(analysis),
+            });
+        }
+        Ok(VisionCaptureAndAnalyzeResult {
+            entry,
+            analysis: None,
+        })
     })
+    .await
 }
 
 #[tauri::command]
 pub fn ingest_user_screenshot(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     filename: String,
     base64_data: String,
     note: Option<String>,
@@ -865,52 +916,58 @@ pub fn ingest_user_screenshot(
 }
 
 #[tauri::command]
-pub fn analyze_screenshot_cmd(
-    state: State<'_, AppState>,
+pub async fn analyze_screenshot_cmd(
+    state: State<'_, std::sync::Arc<AppState>>,
     ss_id_or_path: String,
     prompt: Option<String>,
     mode: Option<String>,
 ) -> ZeorResult<VisionCaptureAndAnalyzeResult> {
-    let root = state.workspace.active_root().ok();
-    let (entry, analysis) = state.vision.analyze_image(
-        &ss_id_or_path,
-        prompt.as_deref(),
-        mode.as_deref().unwrap_or("vqa"),
-        root.as_deref(),
-    )?;
-    Ok(VisionCaptureAndAnalyzeResult {
-        entry,
-        analysis: Some(analysis),
+    run_blocking(&state, move |st| {
+        let root = st.workspace.active_root().ok();
+        let (entry, analysis) = st.vision.analyze_image(
+            &ss_id_or_path,
+            prompt.as_deref(),
+            mode.as_deref().unwrap_or("vqa"),
+            root.as_deref(),
+        )?;
+        Ok(VisionCaptureAndAnalyzeResult {
+            entry,
+            analysis: Some(analysis),
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn compare_screenshots_cmd(
-    state: State<'_, AppState>,
+pub async fn compare_screenshots_cmd(
+    state: State<'_, std::sync::Arc<AppState>>,
     old_id: Option<String>,
     new_id: Option<String>,
     note: Option<String>,
 ) -> ZeorResult<ScreenComparisonResult> {
-    let root = state.workspace.active_root().ok();
-    state.vision.compare_screenshots(
-        old_id.as_deref(),
-        new_id.as_deref(),
-        note.as_deref().unwrap_or(""),
-        root.as_deref(),
-    )
+    run_blocking(&state, move |st| {
+        let root = st.workspace.active_root().ok();
+        st.vision.compare_screenshots(
+            old_id.as_deref(),
+            new_id.as_deref(),
+            note.as_deref().unwrap_or(""),
+            root.as_deref(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
 pub fn delete_screenshot_rag_entry(
-    state: State<'_, AppState>,
+    state: State<'_, std::sync::Arc<AppState>>,
     id: String,
 ) -> ZeorResult<VisionSnapshot> {
     state.vision.delete_entry(&id)
 }
 
 #[tauri::command]
-pub fn browser_control_cmd(
-    state: State<'_, AppState>,
+pub async fn browser_control_cmd(
+    state: State<'_, std::sync::Arc<AppState>>,
     action: String,
     url: Option<String>,
     selector: Option<String>,
@@ -919,17 +976,20 @@ pub fn browser_control_cmd(
     width: Option<u32>,
     height: Option<u32>,
 ) -> ZeorResult<serde_json::Value> {
-    let root = state.workspace.active_root().ok();
-    state.vision.browser_control(
-        root.as_deref(),
-        &action,
-        url.as_deref(),
-        selector.as_deref(),
-        text.as_deref(),
-        expression.as_deref(),
-        width.unwrap_or(1440),
-        height.unwrap_or(900),
-    )
+    run_blocking(&state, move |st| {
+        let root = st.workspace.active_root().ok();
+        st.vision.browser_control(
+            root.as_deref(),
+            &action,
+            url.as_deref(),
+            selector.as_deref(),
+            text.as_deref(),
+            expression.as_deref(),
+            width.unwrap_or(1440),
+            height.unwrap_or(900),
+        )
+    })
+    .await
 }
 
 // ── Settings, Memory Reset & IDE Utilities ───────────────────────────────────
@@ -983,55 +1043,60 @@ fn build_utility_snapshot(state: &AppState) -> SystemUtilitySnapshot {
 }
 
 #[tauri::command]
-pub fn get_utility_snapshot(state: State<'_, AppState>) -> SystemUtilitySnapshot {
-    build_utility_snapshot(&state)
+pub async fn get_utility_snapshot(
+    state: State<'_, std::sync::Arc<AppState>>,
+) -> ZeorResult<SystemUtilitySnapshot> {
+    run_blocking(&state, move |st| Ok(build_utility_snapshot(&st))).await
 }
 
 #[tauri::command]
-pub fn reset_agent_memory(
-    state: State<'_, AppState>,
+pub async fn reset_agent_memory(
+    state: State<'_, std::sync::Arc<AppState>>,
     scope: String,
 ) -> ZeorResult<SystemUtilitySnapshot> {
-    let root = state.workspace.active_root().ok();
-    let clean = scope.trim().to_ascii_lowercase();
-    match clean.as_str() {
-        "skills" | "tools" | "harness" => {
-            let _ = state.evolve.reset_store(&clean)?;
+    run_blocking(&state, move |st| {
+        let root = st.workspace.active_root().ok();
+        let clean = scope.trim().to_ascii_lowercase();
+        match clean.as_str() {
+            "skills" | "tools" | "harness" => {
+                let _ = st.evolve.reset_store(&clean)?;
+            }
+            "screenshots" | "vision" => {
+                let _ = st.vision.reset_screenshot_rag(root.as_deref(), true)?;
+            }
+            "episodic" | "sessions" => {
+                let _ = st.memory.clear_all()?;
+            }
+            "usage" => {
+                st.usage.clear();
+            }
+            "checkpoints" => {
+                let _ = st.checkpoints.clear_all()?;
+            }
+            "recent_projects" => {
+                let _ = st.workspace.clear_recent_projects()?;
+            }
+            "all" => {
+                let _ = st.evolve.reset_store("all")?;
+                let _ = st.vision.reset_screenshot_rag(root.as_deref(), true)?;
+                let _ = st.memory.clear_all()?;
+                st.usage.clear();
+                let _ = st.checkpoints.clear_all()?;
+            }
+            other => {
+                return Err(zeor_core::error::ZeorError::new(
+                    "INVALID_RESET_SCOPE",
+                    format!("Unknown memory reset scope '{other}'"),
+                    false,
+                ));
+            }
         }
-        "screenshots" | "vision" => {
-            let _ = state.vision.reset_screenshot_rag(root.as_deref(), true)?;
-        }
-        "episodic" | "sessions" => {
-            let _ = state.memory.clear_all()?;
-        }
-        "usage" => {
-            state.usage.clear();
-        }
-        "checkpoints" => {
-            let _ = state.checkpoints.clear_all()?;
-        }
-        "recent_projects" => {
-            let _ = state.workspace.clear_recent_projects()?;
-        }
-        "all" => {
-            let _ = state.evolve.reset_store("all")?;
-            let _ = state.vision.reset_screenshot_rag(root.as_deref(), true)?;
-            let _ = state.memory.clear_all()?;
-            state.usage.clear();
-            let _ = state.checkpoints.clear_all()?;
-        }
-        other => {
-            return Err(zeor_core::error::ZeorError::new(
-                "INVALID_RESET_SCOPE",
-                format!("Unknown memory reset scope '{other}'"),
-                false,
-            ));
-        }
-    }
-    Ok(build_utility_snapshot(&state))
+        Ok(build_utility_snapshot(&st))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn close_harness_browser(state: State<'_, AppState>) {
+pub fn close_harness_browser(state: State<'_, std::sync::Arc<AppState>>) {
     state.vision.close_browser();
 }
