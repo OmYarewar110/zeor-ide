@@ -1,0 +1,34 @@
+name: Metrics
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'metrics.repository.svg'
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  github-metrics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: lowlighter/metrics@latest
+        with:
+          template: repository
+          filename: metrics.repository.svg
+          token: ${{ secrets.GITHUB_TOKEN }}
+          user: OmYarewar110
+          repo: zeor-ide
+          config_timezone: Asia/Kolkata
+          config_output: svg
+          plugin_lines: yes
+          plugin_languages: yes
+          plugin_languages_indepth: yes
+          plugin_followup: yes
+          plugin_contributors: yes
+          plugin_introduction: yes
