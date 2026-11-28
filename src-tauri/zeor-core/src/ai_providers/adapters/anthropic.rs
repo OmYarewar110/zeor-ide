@@ -137,6 +137,7 @@ where
         .post(&url)
         .header("x-api-key", key)
         .header("anthropic-version", "2023-06-01")
+        .header(reqwest::header::ACCEPT_ENCODING, "identity")
         .json(&body)
         .send()
         .await

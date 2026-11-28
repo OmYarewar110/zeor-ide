@@ -290,6 +290,7 @@ export function McpStoreModal({
     <div
       role="dialog"
       aria-label="Skill and MCP Manager"
+      className="anim-modal-backdrop"
       style={{
         position: 'fixed',
         inset: 0,
@@ -305,7 +306,7 @@ export function McpStoreModal({
       }}
     >
       <div
-        className="zeor-card anim-enter"
+        className="zeor-card anim-modal-panel"
         style={{
           width: '100%',
           maxWidth: 820,

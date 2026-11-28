@@ -89,6 +89,7 @@ export function GitWorkbenchModal({
     <div
       role="dialog"
       aria-label="Checkpoints, Git and Worktrees"
+      className="anim-modal-backdrop"
       style={{
         position: 'fixed',
         inset: 0,
@@ -104,7 +105,7 @@ export function GitWorkbenchModal({
       }}
     >
       <div
-        className="zeor-card anim-enter"
+        className="zeor-card anim-modal-panel"
         style={{
           width: '100%',
           maxWidth: 820,

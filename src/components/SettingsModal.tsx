@@ -138,6 +138,7 @@ export function SettingsModal({
     <div
       role="dialog"
       aria-label="Settings and Utilities"
+      className="anim-modal-backdrop"
       style={{
         position: 'fixed',
         inset: 0,
@@ -153,7 +154,7 @@ export function SettingsModal({
       }}
     >
       <div
-        className="zeor-card anim-enter"
+        className="zeor-card anim-modal-panel"
         style={{
           width: '100%',
           maxWidth: 780,

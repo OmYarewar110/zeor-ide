@@ -14,10 +14,18 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const EMBED_DIM: usize = 256;
 pub const DEFAULT_VISION_MODEL: &str = "xiaomi-research/Xiaomi-OCR-0";
 pub const CLEAN_VISION_ENGINE_NAME: &str = "zeor-local-vision-0.8b";
+
+static VISION_ID_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn unique_vision_stamp() -> String {
+    let seq = VISION_ID_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{}_{}", Utc::now().format("%Y%m%d_%H%M%S_%3f"), seq)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -385,7 +393,7 @@ impl VisionManager {
     ) -> ZeorResult<ScreenshotRagEntry> {
         let harness_dir = self.effective_harness_dir(None);
         let ss_dir = self.effective_screenshots_dir(None);
-        let stamp = Utc::now().format("%Y%m%d_%H%M%S_%3f");
+        let stamp = unique_vision_stamp();
         let lower_target = target.trim().to_ascii_lowercase();
         let norm_target = match lower_target.as_str() {
             "" | "harness_window" | "harness" => "active_window",
@@ -444,7 +452,7 @@ impl VisionManager {
         }
         let harness_dir = self.effective_harness_dir(None);
         let ss_dir = self.effective_screenshots_dir(None);
-        let stamp = Utc::now().format("%Y%m%d_%H%M%S_%3f");
+        let stamp = unique_vision_stamp();
         let out_path = ss_dir.join(format!("web_{stamp}.png"));
         let _ = wait_ms;
 
@@ -518,7 +526,7 @@ impl VisionManager {
             }
             "screenshot" => {
                 let ss_dir = self.effective_screenshots_dir(workspace_root);
-                let stamp = Utc::now().format("%Y%m%d_%H%M%S_%3f");
+                let stamp = unique_vision_stamp();
                 let out_path = ss_dir.join(format!("browser_{stamp}.png"));
                 self.browser.capture_screenshot(&harness_dir, &out_path)?;
                 let (w, h, dhash) = inspect_png_file(&out_path).unwrap_or((width, height, "0000000000000000".to_string()));
@@ -566,7 +574,7 @@ impl VisionManager {
             .map(|s| s.to_ascii_lowercase())
             .filter(|e| matches!(e.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp"))
             .unwrap_or_else(|| "png".to_string());
-        let stamp = Utc::now().format("%Y%m%d_%H%M%S_%3f");
+        let stamp = unique_vision_stamp();
         let stem = slugify(Path::new(filename).file_stem().and_then(|s| s.to_str()).unwrap_or("user_ss"));
         let out_path = ss_dir.join(format!("user_{stem}_{stamp}.{ext}"));
         fs::write(&out_path, bytes).map_err(|e| {
@@ -684,7 +692,7 @@ impl VisionManager {
         );
 
         let now = Utc::now().timestamp();
-        let combined_id = format!("ss_comb_{}", Utc::now().format("%Y%m%d_%H%M%S_%3f"));
+        let combined_id = format!("ss_comb_{}", unique_vision_stamp());
         let mut combined = ScreenshotRagEntry {
             id: combined_id,
             timeline_role: "combined".to_string(),
@@ -901,7 +909,7 @@ impl VisionManager {
     ) -> ZeorResult<ScreenshotRagEntry> {
         let now = Utc::now().timestamp();
         let group = slugify(target_label);
-        let id = format!("ss_{}", Utc::now().format("%Y%m%d_%H%M%S_%3f"));
+        let id = format!("ss_{}", unique_vision_stamp());
         let role = desired_role.trim().to_ascii_lowercase();
         let mut paired_with_id = None;
         let mut diff_percent = None;

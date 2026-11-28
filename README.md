@@ -25,9 +25,9 @@
     <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest"><strong>Download Latest Release »</strong></a>
     <br />
     <br />
-    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.1/Zeor-IDE-0.1.1-x64-setup.exe">Windows Installer (.exe)</a>
+    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/Zeor-IDE-0.1.2-x64-setup.exe">Windows Installer (.exe)</a>
     &middot;
-    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.1/zeor-ide.exe">Portable (.exe)</a>
+    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/zeor-ide.exe">Portable (.exe)</a>
     &middot;
     <a href="https://github.com/OmYarewar110/zeor-ide/issues/new?labels=bug">Report Bug</a>
     &middot;
@@ -146,8 +146,8 @@ Generated automatically with [`lowlighter/metrics`](https://github.com/lowlighte
 
 Download from [**GitHub Releases**](https://github.com/OmYarewar110/zeor-ide/releases/latest):
 
-1. **NSIS Setup Installer (Recommended):** [`Zeor-IDE-0.1.1-x64-setup.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.1/Zeor-IDE-0.1.1-x64-setup.exe)
-2. **Portable Executable:** [`zeor-ide.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.1/zeor-ide.exe) *(requires Microsoft Edge WebView2 Runtime, built into Windows 10/11)*
+1. **NSIS Setup Installer (Recommended):** [`Zeor-IDE-0.1.2-x64-setup.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/Zeor-IDE-0.1.2-x64-setup.exe)
+2. **Portable Executable:** [`zeor-ide.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/zeor-ide.exe) *(requires Microsoft Edge WebView2 Runtime, built into Windows 10/11)*
 
 ### Prerequisites
 
@@ -229,7 +229,7 @@ Download from [**GitHub Releases**](https://github.com/OmYarewar110/zeor-ide/rel
 
 <details>
   <summary><strong>How do I install Zeor IDE on Windows?</strong></summary>
-  <p>Download <code>Zeor-IDE-0.1.1-x64-setup.exe</code> (<code>12.33 MB</code> NSIS installer) or <code>zeor-ide.exe</code> (<code>19.75 MB</code> portable binary) from <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest">GitHub Releases</a>.</p>
+  <p>Download <code>Zeor-IDE-0.1.2-x64-setup.exe</code> (<code>12.33 MB</code> NSIS installer) or <code>zeor-ide.exe</code> (<code>19.75 MB</code> portable binary) from <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest">GitHub Releases</a>.</p>
 </details>
 
 ---

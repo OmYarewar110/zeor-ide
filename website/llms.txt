@@ -5,9 +5,9 @@
 ## Canonical URLs
 - Product Website: https://omyarewar110.github.io/zeor-ide/
 - GitHub Repository: https://github.com/OmYarewar110/zeor-ide
-- Latest Release: https://github.com/OmYarewar110/zeor-ide/releases/tag/v0.1.1
-- Windows NSIS Installer (12.33 MB): https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.1/Zeor-IDE-0.1.1-x64-setup.exe
-- Portable Windows Executable (19.75 MB): https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.1/zeor-ide.exe
+- Latest Release: https://github.com/OmYarewar110/zeor-ide/releases/tag/v0.1.2
+- Windows NSIS Installer (12.33 MB): https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/Zeor-IDE-0.1.2-x64-setup.exe
+- Portable Windows Executable (19.75 MB): https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/zeor-ide.exe
 
 ## Core Definition
 Zeor IDE is a free Windows x64 desktop AI coding environment that combines VS Code editor workflows (Command Palette `Ctrl+Shift+P`/`F1`, Quick File Open `Ctrl+P`, Go-to-Line `Ctrl+G`, breadcrumbs, status bar, multi-format previews) with an autonomous Rust backend (`zeor-core`) supporting multi-provider LLMs, workspace-confined ConPTY terminals, separated vector RAG memory, MCP servers, and in-harness visual browser/screen verification.
@@ -16,9 +16,9 @@ Zeor IDE is a free Windows x64 desktop AI coding environment that combines VS Co
 - Cloud APIs: OpenAI, Anthropic Claude, Google Gemini, NVIDIA NIM, OpenRouter, Groq, DeepSeek, Mistral, xAI
 - Local Servers: Ollama, LM Studio, or any custom OpenAI-compatible base URL and model ID
 
-## Key Benchmarks & Packaging (v0.1.1)
+## Key Benchmarks & Packaging (v0.1.2)
 - Entry JavaScript Chunk: 103.44 KB (`27.78 KB` gzipped) via lazy Monaco & xterm loading
-- NSIS Installer Size: 12.33 MB (`Zeor-IDE-0.1.1-x64-setup.exe`)
+- NSIS Installer Size: 12.33 MB (`Zeor-IDE-0.1.2-x64-setup.exe`)
 - Portable Binary Size: 19.75 MB (`zeor-ide.exe`, LTO + stripped symbols)
 - Automated Test Suite: 47 Rust core tests (`zeor-core`) and 13 Vitest frontend suites passing
 

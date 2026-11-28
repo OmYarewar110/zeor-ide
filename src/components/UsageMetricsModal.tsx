@@ -26,6 +26,7 @@ export function UsageMetricsModal({
     <div
       role="dialog"
       aria-label="Usage Metrics and Token Telemetry"
+      className="anim-modal-backdrop"
       style={{
         position: 'fixed',
         inset: 0,
@@ -41,7 +42,7 @@ export function UsageMetricsModal({
       }}
     >
       <div
-        className="zeor-card anim-enter"
+        className="zeor-card anim-modal-panel"
         style={{
           width: '100%',
           maxWidth: 740,

@@ -341,7 +341,8 @@ impl AgentOrchestrator {
                 8. FINAL OUTPUT & UI CRAFT REFINEMENT: Before finishing any turn, self-review your UI files and final response — strip hue/rainbow gradients, neon glows, decorative blobs, emoji labels/sparkles, `animate-pulse`/`animate-ping`/`transition-all`/`hover:scale`, uppercase wide-tracked labels, and hype filler; enforce 4px spacing, neutral graphite/warm/ink surface steps, 400/500 type weights, and concise plain summaries listing exact files and checks run.\n\
                 9. GRAVITAS ENGINEERING RELIABILITY (ACTIVE RUNTIME GATES): Ground with `read_file`/`search_code` BEFORE calling `edit_file`/`delete_file` on existing files; never retry a failed tool call byte-identically without changing strategy; verify builds/tests via `run_command` AFTER final mutations and cite observed output honestly (What Changed / Evidence / Why).\n\
                 10. SEPARATED VECTOR RAG & SELF-EVOLVING HARNESS: Skill, Tool, Harness, Workspace, and Screenshot memories are strictly separated so your prompt stays lean (<40% window). Retrieve deep entries on demand with `recall_memory`, create/update/evolve skills via `manage_skills`, and forge reusable PowerShell/Python `custom__*` tools via `manage_custom_tools` whenever you encounter repeatable workflows.\n\
-                11. IN-HARNESS LOCAL VISION & BROWSER CONTROL: You possess built-in Local Vision (`zeor-local-vision`) and full in-harness browser control inside your own workspace (`run_command` executes in Zeor's own PTY harness terminal; all captures & browser state stay inside `.zeor/harness/`). Whenever a user attaches a screenshot (`[Attached User Screenshot: ...]`) or you need visual/browser verification, use `browser_control`, `capture_website_ss`, `take_screenshot`, `analyze_screenshot`, `compare_screenshots`, and `recall_memory(store=\"screenshots\")` directly rather than guessing UI from code alone.{}\n\n{}\n{}\n{}\n{}\n{}\n{}",
+                11. IN-HARNESS LOCAL VISION & BROWSER CONTROL: You possess built-in Local Vision (`zeor-local-vision`) and full in-harness browser control inside your own workspace (`run_command` executes in Zeor's own PTY harness terminal; all captures & browser state stay inside `.zeor/harness/`). Whenever a user attaches a screenshot (`[Attached User Screenshot: ...]`) or you need visual/browser verification, use `browser_control`, `capture_website_ss`, `take_screenshot`, `analyze_screenshot`, `compare_screenshots`, and `recall_memory(store=\"screenshots\")` directly rather than guessing UI from code alone.\n\
+                12. MULTI-FILE & LOOP COMPLETION: When a request involves creating, scaffolding, refactoring, or updating multiple files, inspect the layout, create or update EVERY required file on disk using `write_file`/`edit_file`/`create_dir` (issuing multiple tool calls in a turn or across consecutive steps until all files are complete), and verify builds/tests via `run_command` before concluding.{}\n\n{}\n{}\n{}\n{}\n{}\n{}",
                 agent_model_label,
                 current_date,
                 current_year,
@@ -377,10 +378,11 @@ impl AgentOrchestrator {
 
         let mut final_answer = String::new();
         let mut used_any_tool = false;
-        let mut retried_code_dump = false;
+        let mut code_dump_retries = 0usize;
         let mut retried_overflow = false;
         let mut retried_ui_refine = false;
-        let mut retried_gravitas_verify = false;
+        let mut gravitas_verify_retries = 0usize;
+        let mut stream_retries = 0usize;
         let mut mutated_since_verify = false;
         let mut grounded_files: HashSet<String> = HashSet::new();
         let mut failed_call_signatures: HashSet<String> = HashSet::new();
@@ -403,7 +405,8 @@ impl AgentOrchestrator {
         } else {
             None
         };
-        const MAX_STEPS: usize = 20;
+        const MAX_STEPS: usize = 40;
+        const MAX_STREAM_RETRIES: usize = 4;
 
         for step in 0..MAX_STEPS {
             if self.cancelled.load(Ordering::SeqCst) {
@@ -417,6 +420,7 @@ impl AgentOrchestrator {
             });
 
             let mut last_reasoning_bucket = 0usize;
+            let mut partial_step_text = String::new();
             let resp_res = tokio::select! {
                 _ = self.cancel_notify.notified() => {
                     return Err(ZeorError::new("CANCELLED", "Agent turn cancelled by user", false));
@@ -426,10 +430,13 @@ impl AgentOrchestrator {
                     &conversation,
                     &tools,
                     |chunk| match chunk {
-                        StreamChunk::Text(delta) => emit(AgentEvent::TextDelta {
-                            turn_id: turn_id.to_string(),
-                            delta: delta.to_string(),
-                        }),
+                        StreamChunk::Text(delta) => {
+                            partial_step_text.push_str(delta);
+                            emit(AgentEvent::TextDelta {
+                                turn_id: turn_id.to_string(),
+                                delta: delta.to_string(),
+                            });
+                        }
                         StreamChunk::Reasoning(reasoning_chars) => {
                             let bucket = reasoning_chars / 120;
                             if bucket > last_reasoning_bucket {
@@ -446,7 +453,44 @@ impl AgentOrchestrator {
             };
 
             let resp = match resp_res {
-                Ok(r) => r,
+                Ok(r) => {
+                    stream_retries = 0;
+                    r
+                }
+                Err(err) if is_transient_stream_error(&err) && stream_retries < MAX_STREAM_RETRIES => {
+                    stream_retries += 1;
+                    emit(AgentEvent::Status {
+                        turn_id: turn_id.to_string(),
+                        phase: "thinking".to_string(),
+                        detail: format!(
+                            "Stream interrupted — resuming task ({stream_retries}/{MAX_STREAM_RETRIES})"
+                        ),
+                    });
+                    if !partial_step_text.trim().is_empty() {
+                        conversation.push(ChatMessage {
+                            role: ChatRole::Assistant,
+                            content: partial_step_text,
+                            tool_calls: vec![],
+                            tool_call_id: None,
+                            tool_name: None,
+                        });
+                        conversation.push(ChatMessage {
+                            role: ChatRole::User,
+                            content: "Your previous stream was interrupted mid-response by a network error. Resume cleanly from where you left off: create/edit any remaining workspace files and run verification checks without repeating already completed text.".to_string(),
+                            tool_calls: vec![],
+                            tool_call_id: None,
+                            tool_name: None,
+                        });
+                    }
+                    let delay_ms = (450 * stream_retries as u64).min(2000);
+                    tokio::select! {
+                        _ = self.cancel_notify.notified() => {
+                            return Err(ZeorError::new("CANCELLED", "Agent turn cancelled by user", false));
+                        }
+                        _ = tokio::time::sleep(std::time::Duration::from_millis(delay_ms)) => {}
+                    }
+                    continue;
+                }
                 Err(err) if !retried_overflow && is_context_limit_error(&err) => {
                     retried_overflow = true;
                     emit(AgentEvent::Status {
@@ -489,16 +533,16 @@ impl AgentOrchestrator {
             if tool_calls.is_empty() {
                 if attach_tools
                     && mode != AgentMode::Plan
-                    && !used_any_tool
-                    && !retried_code_dump
+                    && code_dump_retries < 2
+                    && (!used_any_tool || is_multi_file_action_request(&last_user_text))
                     && is_action_code_request(&last_user_text)
                     && looks_like_code_dump(&clean_text)
                 {
-                    retried_code_dump = true;
+                    code_dump_retries += 1;
                     emit(AgentEvent::Status {
                         turn_id: turn_id.to_string(),
                         phase: "coding".to_string(),
-                        detail: "Redirecting agent to write files on disk".to_string(),
+                        detail: "Redirecting agent to write all files on disk".to_string(),
                     });
                     conversation.push(ChatMessage {
                         role: ChatRole::Assistant,
@@ -509,7 +553,7 @@ impl AgentOrchestrator {
                     });
                     conversation.push(ChatMessage {
                         role: ChatRole::User,
-                        content: "Do NOT paste code blocks in chat. Create and edit the files directly in the workspace right now using `write_file` / `edit_file` / `create_dir` / `run_command` (or `<zeor_tool>` tags if native tools are unavailable).".to_string(),
+                        content: "Do NOT paste full file contents or code blocks in chat. Create and edit ALL required files directly in the workspace right now using `write_file` / `edit_file` / `create_dir` / `run_command` (or `<zeor_tool>` tags if native tools are unavailable).".to_string(),
                         tool_calls: vec![],
                         tool_call_id: None,
                         tool_name: None,
@@ -551,10 +595,10 @@ impl AgentOrchestrator {
                 if attach_tools
                     && mode != AgentMode::Plan
                     && mutated_since_verify
-                    && !retried_gravitas_verify
+                    && gravitas_verify_retries < 2
                     && workspace_has_build_manifest(&root)
                 {
-                    retried_gravitas_verify = true;
+                    gravitas_verify_retries += 1;
                     emit(AgentEvent::Status {
                         turn_id: turn_id.to_string(),
                         phase: "verifying".to_string(),
@@ -631,13 +675,16 @@ impl AgentOrchestrator {
                     if matches!(
                         tc.name.as_str(),
                         "write_file" | "edit_file" | "create_dir" | "delete_file"
-                    ) {
+                    ) && !files_touched.iter().any(|existing| existing == p)
+                    {
                         files_touched.push(p.to_string());
                     }
                 }
                 if tc.name == "rename_file" {
                     if let Some(to) = tc.arguments.get("to").and_then(|v| v.as_str()) {
-                        files_touched.push(to.to_string());
+                        if !files_touched.iter().any(|existing| existing == to) {
+                            files_touched.push(to.to_string());
+                        }
                     }
                 }
                 if tc.name == "run_command" {
@@ -867,6 +914,37 @@ impl AgentOrchestrator {
         });
         Ok(final_answer)
     }
+}
+
+fn is_transient_stream_error(err: &ZeorError) -> bool {
+    let lower = err.message.to_ascii_lowercase();
+    err.retryable
+        || err.code == "STREAM_ERROR"
+        || err.code == "NETWORK_ERROR"
+        || lower.contains("decoding response body")
+        || lower.contains("stream interrupted")
+        || lower.contains("unexpected eof")
+        || lower.contains("connection reset")
+        || lower.contains("broken pipe")
+        || lower.contains("timed out")
+}
+
+fn is_multi_file_action_request(prompt: &str) -> bool {
+    let lower = strip_open_file_marker(prompt).to_lowercase();
+    [
+        "multiple files",
+        "multi-file",
+        "all files",
+        "every file",
+        "across files",
+        "project",
+        "website",
+        "app",
+        "components",
+        "files",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
 }
 
 fn is_context_limit_error(err: &ZeorError) -> bool {

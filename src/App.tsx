@@ -696,9 +696,13 @@ export function App() {
       setAgentStatusDetail(null);
       setAgentEditingPath(null);
       setPendingApproval(null);
-      void refreshGitAndCheckpoints();
+      void Promise.all([
+        refreshTree(),
+        refreshGitAndCheckpoints(),
+        refreshInstalledSkills(),
+      ]);
     }
-  }, [activeFilePath, activeProviderId, activeSessionId, messages, mode, refreshArtifacts, refreshGitAndCheckpoints, refreshTree]);
+  }, [activeFilePath, activeProviderId, activeSessionId, messages, mode, refreshArtifacts, refreshGitAndCheckpoints, refreshInstalledSkills, refreshTree]);
 
   // Auto-dispatch next queued turn once current turn settles cleanly
   useEffect(() => {
@@ -1033,7 +1037,10 @@ export function App() {
   }
 
   return (
-    <div style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div
+      className="anim-screen-enter"
+      style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+    >
       {/* Top Workspace Bar */}
       <header className="zeor-topbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>

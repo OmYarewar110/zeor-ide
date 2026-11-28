@@ -153,6 +153,7 @@ where
 
     let resp = client
         .post(&url)
+        .header(reqwest::header::ACCEPT_ENCODING, "identity")
         .json(&body)
         .send()
         .await

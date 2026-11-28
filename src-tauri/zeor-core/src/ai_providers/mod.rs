@@ -30,11 +30,13 @@ impl AiProviderManager {
         let (providers, active_id) = store.load_all()?;
         let client = Client::builder()
             .no_proxy()
+            .http1_only()
             .tcp_nodelay(true)
-            .connect_timeout(Duration::from_secs(10))
+            .tcp_keepalive(Some(Duration::from_secs(20)))
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(120))
             .pool_max_idle_per_host(8)
-            .pool_idle_timeout(Duration::from_secs(120))
-            .timeout(Duration::from_secs(90))
+            .pool_idle_timeout(Duration::from_secs(90))
             .build()
             .map_err(|e| ZeorError::new("HTTP_INIT_ERROR", format!("Failed creating HTTP client: {e}"), false))?;
 

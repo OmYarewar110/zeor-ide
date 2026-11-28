@@ -212,8 +212,51 @@ button {
   }
 }
 
+@keyframes zeor-screen-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes zeor-modal-backdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes zeor-modal-panel {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .anim-enter {
   animation: zeor-fade-rise var(--dur-enter) var(--ease-zeor) both;
+}
+
+.anim-screen-enter {
+  animation: zeor-screen-enter 260ms var(--ease-zeor) both;
+}
+
+.anim-modal-backdrop {
+  animation: zeor-modal-backdrop 160ms ease-out both;
+}
+
+.anim-modal-panel {
+  animation: zeor-modal-panel 220ms var(--ease-zeor) both;
 }
 
 .anim-logo-zoom {
@@ -602,6 +645,9 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .anim-enter,
+  .anim-screen-enter,
+  .anim-modal-backdrop,
+  .anim-modal-panel,
   .anim-block,
   .anim-panel-left,
   .anim-panel-right,

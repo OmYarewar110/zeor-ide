@@ -1,7 +1,7 @@
 {
   "name": "zeor-ide",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Zeor IDE — Rust-native agentic AI desktop IDE with multi-provider LLMs, Monaco Editor, ConPTY terminal, self-evolving RAG memory, and in-harness vision.",
   "keywords": [
     "zeor-ide",

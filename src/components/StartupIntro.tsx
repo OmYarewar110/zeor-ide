@@ -166,7 +166,7 @@ export function StartupIntro({ onComplete }: StartupIntroProps) {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            v0.1.1
+            v0.1.2
           </span>
           <button
             type="button"

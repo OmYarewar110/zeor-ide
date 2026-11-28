@@ -135,6 +135,7 @@ export function CommandPalette({
     <div
       role="dialog"
       aria-label="Command Palette"
+      className="anim-modal-backdrop"
       style={{
         position: 'fixed',
         inset: 0,
@@ -152,7 +153,7 @@ export function CommandPalette({
       }}
     >
       <div
-        className="zeor-card anim-enter"
+        className="zeor-card anim-modal-panel"
         style={{
           width: '100%',
           maxWidth: 620,

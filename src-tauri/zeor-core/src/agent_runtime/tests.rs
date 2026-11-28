@@ -936,3 +936,330 @@ async fn gravitas_gates_enforce_read_before_edit_and_block_identical_retry() {
         "const VER: &str = \"v2\";\n"
     );
 }
+
+async fn drain_http_request(stream: &mut tokio::net::TcpStream) {
+    let mut raw = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut expected_total = None;
+    loop {
+        match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                raw.extend_from_slice(&chunk[..n]);
+                if expected_total.is_none() {
+                    if let Some(hdr_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let hdr_str = String::from_utf8_lossy(&raw[..hdr_end]);
+                        let content_len = hdr_str
+                            .lines()
+                            .find_map(|line| {
+                                let (k, v) = line.split_once(':')?;
+                                if k.trim().eq_ignore_ascii_case("content-length") {
+                                    v.trim().parse::<usize>().ok()
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        expected_total = Some(hdr_end + 4 + content_len);
+                    }
+                }
+                if let Some(total) = expected_total {
+                    if raw.len() >= total {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn stream_interruption_recovers_and_loops_until_completion() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        // Attempt 1: simulate truncated chunked SSE response ("error decoding response body")
+        if let Ok((mut s1, _)) = listener.accept().await {
+            drain_http_request(&mut s1).await;
+            let partial = concat!(
+                "HTTP/1.1 200 OK\r\n",
+                "Content-Type: text/event-stream\r\n",
+                "Transfer-Encoding: chunked\r\n",
+                "Connection: close\r\n\r\n",
+                "20\r\n",
+                "data: {\"choices\":[{\"delta\":{\"c"
+            );
+            let _ = s1.write_all(partial.as_bytes()).await;
+            let _ = s1.shutdown().await;
+        }
+
+        // Attempt 2 (automatic retry): model calls write_file
+        if let Ok((mut s2, _)) = listener.accept().await {
+            drain_http_request(&mut s2).await;
+            let body = json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": "call_rec_1",
+                            "type": "function",
+                            "function": {
+                                "name": "write_file",
+                                "arguments": "{\"path\":\"recovered.txt\",\"content\":\"done after retry\"}"
+                            }
+                        }]
+                    }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s2.write_all(resp.as_bytes()).await;
+            let _ = s2.shutdown().await;
+        }
+
+        // Attempt 3: final summary
+        if let Ok((mut s3, _)) = listener.accept().await {
+            drain_http_request(&mut s3).await;
+            let body = json!({
+                "choices": [{
+                    "message": { "role": "assistant", "content": "Recovered stream and created recovered.txt." }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s3.write_all(resp.as_bytes()).await;
+            let _ = s3.shutdown().await;
+        }
+    });
+
+    let cfg_dir = tempdir().unwrap();
+    let proj_dir = tempdir().unwrap();
+    let providers = AiProviderManager::new(cfg_dir.path()).unwrap();
+    providers
+        .save_provider(
+            ProviderConfig {
+                id: "mock".to_string(),
+                kind: ProviderKind::CustomLocal,
+                display_name: "Mock Stream Recovery".to_string(),
+                base_url: format!("http://{addr}"),
+                api_key: None,
+                model_id: "local-test".to_string(),
+                enabled: true,
+            },
+            true,
+        )
+        .unwrap();
+
+    let workspace = WorkspaceManager::new(cfg_dir.path());
+    workspace
+        .open_workspace(proj_dir.path().to_str().unwrap(), || {})
+        .unwrap();
+    let skills = SkillManager::new(cfg_dir.path());
+    let memory = MemoryManager::new(cfg_dir.path());
+    let artifacts = ArtifactManager::new(cfg_dir.path());
+    let orchestrator = AgentOrchestrator::new();
+    orchestrator.set_mode(AgentMode::Super);
+
+    let reply = orchestrator
+        .run_turn(
+            "turn-stream-recovery",
+            None,
+            vec![ChatMessage {
+                role: ChatRole::User,
+                content: "Create recovered.txt".to_string(),
+                tool_calls: vec![],
+                tool_call_id: None,
+                tool_name: None,
+            }],
+            &providers,
+            &workspace,
+            &skills,
+            &memory,
+            &artifacts,
+            |_| {},
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(reply, "Recovered stream and created recovered.txt.");
+    assert_eq!(workspace.read_file("recovered.txt").unwrap(), "done after retry");
+}
+
+#[tokio::test]
+async fn multi_file_turn_creates_and_edits_multiple_files() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        // Turn 1: batch creation of 2 files + read existing file
+        if let Ok((mut s1, _)) = listener.accept().await {
+            drain_http_request(&mut s1).await;
+            let body = json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "c1",
+                                "type": "function",
+                                "function": {
+                                    "name": "write_file",
+                                    "arguments": "{\"path\":\"src/index.html\",\"content\":\"<h1>App</h1>\"}"
+                                }
+                            },
+                            {
+                                "id": "c2",
+                                "type": "function",
+                                "function": {
+                                    "name": "write_file",
+                                    "arguments": "{\"path\":\"src/styles.css\",\"content\":\"body { margin: 0; }\"}"
+                                }
+                            },
+                            {
+                                "id": "c3",
+                                "type": "function",
+                                "function": {
+                                    "name": "read_file",
+                                    "arguments": "{\"path\":\"app.js\"}"
+                                }
+                            }
+                        ]
+                    }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s1.write_all(resp.as_bytes()).await;
+            let _ = s1.shutdown().await;
+        }
+
+        // Turn 2: edit existing file + create third file
+        if let Ok((mut s2, _)) = listener.accept().await {
+            drain_http_request(&mut s2).await;
+            let body = json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "c4",
+                                "type": "function",
+                                "function": {
+                                    "name": "edit_file",
+                                    "arguments": "{\"path\":\"app.js\",\"target\":\"console.log('v1');\",\"replacement\":\"console.log('v2');\"}"
+                                }
+                            },
+                            {
+                                "id": "c5",
+                                "type": "function",
+                                "function": {
+                                    "name": "write_file",
+                                    "arguments": "{\"path\":\"src/app.ts\",\"content\":\"export const ready = true;\"}"
+                                }
+                            }
+                        ]
+                    }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s2.write_all(resp.as_bytes()).await;
+            let _ = s2.shutdown().await;
+        }
+
+        // Turn 3: final summary
+        if let Ok((mut s3, _)) = listener.accept().await {
+            drain_http_request(&mut s3).await;
+            let body = json!({
+                "choices": [{
+                    "message": { "role": "assistant", "content": "Created 3 files and updated app.js." }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s3.write_all(resp.as_bytes()).await;
+            let _ = s3.shutdown().await;
+        }
+    });
+
+    let cfg_dir = tempdir().unwrap();
+    let proj_dir = tempdir().unwrap();
+    std::fs::write(proj_dir.path().join("app.js"), "console.log('v1');\n").unwrap();
+
+    let providers = AiProviderManager::new(cfg_dir.path()).unwrap();
+    providers
+        .save_provider(
+            ProviderConfig {
+                id: "mock".to_string(),
+                kind: ProviderKind::CustomLocal,
+                display_name: "Mock Multi-File".to_string(),
+                base_url: format!("http://{addr}"),
+                api_key: None,
+                model_id: "local-test".to_string(),
+                enabled: true,
+            },
+            true,
+        )
+        .unwrap();
+
+    let workspace = WorkspaceManager::new(cfg_dir.path());
+    workspace
+        .open_workspace(proj_dir.path().to_str().unwrap(), || {})
+        .unwrap();
+    let skills = SkillManager::new(cfg_dir.path());
+    let memory = MemoryManager::new(cfg_dir.path());
+    let artifacts = ArtifactManager::new(cfg_dir.path());
+    let orchestrator = AgentOrchestrator::new();
+    orchestrator.set_mode(AgentMode::Super);
+
+    let reply = orchestrator
+        .run_turn(
+            "turn-multi-file",
+            None,
+            vec![ChatMessage {
+                role: ChatRole::User,
+                content: "Create src/index.html, src/styles.css, src/app.ts and update app.js".to_string(),
+                tool_calls: vec![],
+                tool_call_id: None,
+                tool_name: None,
+            }],
+            &providers,
+            &workspace,
+            &skills,
+            &memory,
+            &artifacts,
+            |_| {},
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(reply, "Created 3 files and updated app.js.");
+    assert_eq!(workspace.read_file("src/index.html").unwrap(), "<h1>App</h1>");
+    assert_eq!(workspace.read_file("src/styles.css").unwrap(), "body { margin: 0; }");
+    assert_eq!(workspace.read_file("src/app.ts").unwrap(), "export const ready = true;");
+    assert_eq!(workspace.read_file("app.js").unwrap(), "console.log('v2');\n");
+}

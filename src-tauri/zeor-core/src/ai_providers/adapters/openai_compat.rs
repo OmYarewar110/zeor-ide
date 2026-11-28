@@ -218,7 +218,10 @@ async fn send_chat_request(
     api_key: Option<&str>,
     payload: &Value,
 ) -> ZeorResult<reqwest::Response> {
-    let mut req = client.post(url).json(payload);
+    let mut req = client
+        .post(url)
+        .header(reqwest::header::ACCEPT_ENCODING, "identity")
+        .json(payload);
     if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
         req = req.bearer_auth(key);
     }
