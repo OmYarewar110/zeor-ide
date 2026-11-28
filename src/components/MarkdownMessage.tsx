@@ -24,6 +24,7 @@ async function getMermaid() {
       const m = mod.default;
       m.initialize({
         startOnLoad: false,
+        suppressErrorRendering: true,
         theme: 'base',
         securityLevel: 'strict',
         fontFamily: "Inter, 'Segoe UI', system-ui, sans-serif",
@@ -68,6 +69,57 @@ export function sanitizeSvg(rawSvg: string): string {
     .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/javascript:/gi, '');
+}
+
+/** Auto-quote unquoted Mermaid flowchart node labels containing special syntax chars like `()`, `:`, `/`. */
+export function sanitizeMermaidFlowchartLabels(raw: string): string {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  const firstNonEmpty = lines.find((l) => l.trim().length > 0)?.trim() ?? '';
+  if (!/^(?:flowchart|graph)\b/i.test(firstNonEmpty)) {
+    return raw;
+  }
+
+  return lines
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('%%')) return line;
+      let updated = line.replace(
+        /(\b[A-Za-z0-9_.-]+)\[([^\]\n]+)\]/g,
+        (full, nodeId: string, label: string) => {
+          const inner = label.trim();
+          if (
+            !inner ||
+            inner.startsWith('"') ||
+            inner.startsWith('`') ||
+            inner.startsWith('[') ||
+            inner.startsWith('(') ||
+            inner.startsWith('/') ||
+            inner.startsWith('\\')
+          ) {
+            return full;
+          }
+          if (/[():/<>&,;{}]/.test(inner)) {
+            return `${nodeId}["${inner.replace(/"/g, "'")}"]`;
+          }
+          return full;
+        },
+      );
+      updated = updated.replace(
+        /(\b[A-Za-z0-9_.-]+)\{([^}\n]+)\}/g,
+        (full, nodeId: string, label: string) => {
+          const inner = label.trim();
+          if (!inner || inner.startsWith('"') || inner.startsWith('{') || inner.startsWith('`')) {
+            return full;
+          }
+          if (/[():/<>&,;]/.test(inner)) {
+            return `${nodeId}{"${inner.replace(/"/g, "'")}"}`;
+          }
+          return full;
+        },
+      );
+      return updated;
+    })
+    .join('\n');
 }
 
 export function MarkdownMessage({ content, streaming = false }: MarkdownMessageProps) {
@@ -280,18 +332,38 @@ function MermaidDiagramBlock({ code, streaming }: { code: string; streaming: boo
 
     let cancelled = false;
     const renderDiagram = async () => {
-      try {
-        const mermaid = await getMermaid();
-        const { svg } = await mermaid.render(`${safeId}_${Date.now()}`, trimmed);
-        if (!cancelled) {
-          setSvgHtml(sanitizeSvg(svg));
-          setRenderFailed(false);
+      const mermaid = await getMermaid();
+      const sanitized = sanitizeMermaidFlowchartLabels(trimmed);
+      const candidates = sanitized !== trimmed ? [trimmed, sanitized] : [trimmed];
+
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i];
+        const renderId = `${safeId}_${Date.now()}_${i}`;
+        try {
+          await mermaid.parse(candidate);
+          const { svg } = await mermaid.render(renderId, candidate);
+          if (
+            svg.includes('Syntax error in text') ||
+            svg.includes('aria-roledescription="error"')
+          ) {
+            continue;
+          }
+          if (!cancelled) {
+            setSvgHtml(sanitizeSvg(svg));
+            setRenderFailed(false);
+          }
+          return;
+        } catch {
+          // Try next sanitized candidate or fall back cleanly to source preview
+        } finally {
+          const orphan = typeof document !== 'undefined' ? document.getElementById(`d${renderId}`) : null;
+          orphan?.remove();
         }
-      } catch {
-        if (!cancelled) {
-          setSvgHtml(null);
-          setRenderFailed(true);
-        }
+      }
+
+      if (!cancelled) {
+        setSvgHtml(null);
+        setRenderFailed(true);
       }
     };
     void renderDiagram();

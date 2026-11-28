@@ -12,7 +12,11 @@ import { UsageMetricsModal } from './components/UsageMetricsModal';
 import { ProjectHub } from './components/ProjectHub';
 import { SettingsModal } from './components/SettingsModal';
 import { CommandPalette } from './components/CommandPalette';
-import { MarkdownMessage, sanitizeSvg } from './components/MarkdownMessage';
+import {
+  MarkdownMessage,
+  sanitizeMermaidFlowchartLabels,
+  sanitizeSvg,
+} from './components/MarkdownMessage';
 import { ipc, type ProviderPreset, type ProviderSummary } from './lib/ipc';
 
 const MOCK_PRESETS: ProviderPreset[] = [
@@ -1209,5 +1213,21 @@ describe('Zeor IDE UI & Workflows', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'DOM' }));
     expect(onChangeSubView).toHaveBeenCalledWith('dom');
+  });
+
+  it('auto-quotes unquoted Mermaid node labels with parentheses/colons/slashes so Mermaid 12 parses cleanly', () => {
+    const raw = [
+      'flowchart TD',
+      '  A[Start] --> B[Verify: run_command (build/test/lint)]',
+      '  B --> C{Check: pass/fail?}',
+      '  C --> D["Already quoted (ok)"]',
+      '  D --> E[(Database)]',
+    ].join('\n');
+
+    const fixed = sanitizeMermaidFlowchartLabels(raw);
+    expect(fixed).toContain('B["Verify: run_command (build/test/lint)"]');
+    expect(fixed).toContain('C{"Check: pass/fail?"}');
+    expect(fixed).toContain('D["Already quoted (ok)"]');
+    expect(fixed).toContain('E[(Database)]');
   });
 });
