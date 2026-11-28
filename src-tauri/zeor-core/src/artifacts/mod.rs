@@ -162,7 +162,8 @@ impl ArtifactManager {
         }
 
         let root_canon = fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
-        Ok(dest
+        let dest_canon = fs::canonicalize(&dest).unwrap_or_else(|_| dest.clone());
+        Ok(dest_canon
             .strip_prefix(&root_canon)
             .or_else(|_| dest.strip_prefix(workspace_root))
             .unwrap_or(&dest)
