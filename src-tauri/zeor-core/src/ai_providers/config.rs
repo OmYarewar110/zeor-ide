@@ -18,6 +18,7 @@ pub enum ProviderKind {
     Ollama,
     LmStudio,
     CustomLocal,
+    CactusNeedle,
 }
 
 impl ProviderKind {
@@ -25,6 +26,7 @@ impl ProviderKind {
         match self {
             ProviderKind::Anthropic => AdapterProtocol::Anthropic,
             ProviderKind::Gemini => AdapterProtocol::Gemini,
+            ProviderKind::CactusNeedle => AdapterProtocol::CactusNeedle,
             _ => AdapterProtocol::OpenAiCompatible,
         }
     }
@@ -32,7 +34,10 @@ impl ProviderKind {
     pub fn is_local(&self) -> bool {
         matches!(
             self,
-            ProviderKind::Ollama | ProviderKind::LmStudio | ProviderKind::CustomLocal
+            ProviderKind::Ollama
+                | ProviderKind::LmStudio
+                | ProviderKind::CustomLocal
+                | ProviderKind::CactusNeedle
         )
     }
 }
@@ -43,6 +48,7 @@ pub enum AdapterProtocol {
     OpenAiCompatible,
     Anthropic,
     Gemini,
+    CactusNeedle,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -270,6 +276,18 @@ pub fn builtin_presets() -> Vec<ProviderPreset> {
             is_local: true,
             placeholder_model_ids: vec![],
         },
+        ProviderPreset {
+            kind: ProviderKind::CactusNeedle,
+            display_name: "Needle 3 Web Browser (Cactus Local)".to_string(),
+            default_base_url: "local://cactus-needle".to_string(),
+            default_model_id: "needle3-browser.cact".to_string(),
+            requires_api_key: false,
+            is_local: true,
+            placeholder_model_ids: vec![
+                "needle3-browser.cact".to_string(),
+                "needle3.cact".to_string(),
+            ],
+        },
     ]
 }
 
@@ -336,7 +354,9 @@ pub fn validate_provider_input(cfg: &ProviderConfig) -> ZeorResult<()> {
         return Err(ZeorError::new("VALIDATION_ERROR", "Provider display name is required", false));
     }
     let url = cfg.base_url.trim();
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
+    if cfg.kind != ProviderKind::CactusNeedle
+        && !(url.starts_with("http://") || url.starts_with("https://"))
+    {
         return Err(ZeorError::new(
             "VALIDATION_ERROR",
             "Base URL must start with http:// or https://",

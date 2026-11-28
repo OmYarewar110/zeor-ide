@@ -1263,3 +1263,141 @@ async fn multi_file_turn_creates_and_edits_multiple_files() {
     assert_eq!(workspace.read_file("src/app.ts").unwrap(), "export const ready = true;");
     assert_eq!(workspace.read_file("app.js").unwrap(), "console.log('v2');\n");
 }
+
+#[tokio::test]
+async fn browsing_tool_turn_emits_live_browser_activity_and_exposes_cactus_needle_preset() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    let web_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let web_addr = web_listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        if let Ok((mut s, _)) = web_listener.accept().await {
+            drain_http_request(&mut s).await;
+            let html = "<!doctype html><html><head><title>Needle Docs</title></head><body><h1>Needle 3</h1><p>Browser model ready.</p></body></html>";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                html.len(),
+                html
+            );
+            let _ = s.write_all(resp.as_bytes()).await;
+            let _ = s.shutdown().await;
+        }
+    });
+
+    tokio::spawn(async move {
+        if let Ok((mut s1, _)) = listener.accept().await {
+            drain_http_request(&mut s1).await;
+            let fetch_url = format!("http://{web_addr}/");
+            let body = json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": "b1",
+                            "type": "function",
+                            "function": {
+                                "name": "fetch_webpage",
+                                "arguments": json!({ "url": fetch_url }).to_string()
+                            }
+                        }]
+                    }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s1.write_all(resp.as_bytes()).await;
+            let _ = s1.shutdown().await;
+        }
+
+        if let Ok((mut s2, _)) = listener.accept().await {
+            drain_http_request(&mut s2).await;
+            let body = json!({
+                "choices": [{
+                    "message": { "role": "assistant", "content": "Fetched Needle Docs cleanly." }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s2.write_all(resp.as_bytes()).await;
+            let _ = s2.shutdown().await;
+        }
+    });
+
+    let cfg_dir = tempdir().unwrap();
+    let proj_dir = tempdir().unwrap();
+    let providers = AiProviderManager::new(cfg_dir.path()).unwrap();
+    assert!(providers
+        .presets()
+        .iter()
+        .any(|p| p.kind == ProviderKind::CactusNeedle));
+
+    providers
+        .save_provider(
+            ProviderConfig {
+                id: "mock".to_string(),
+                kind: ProviderKind::CustomLocal,
+                display_name: "Mock".to_string(),
+                base_url: format!("http://{addr}"),
+                api_key: None,
+                model_id: "local-test".to_string(),
+                enabled: true,
+            },
+            true,
+        )
+        .unwrap();
+
+    let workspace = WorkspaceManager::new(cfg_dir.path());
+    workspace
+        .open_workspace(proj_dir.path().to_str().unwrap(), || {})
+        .unwrap();
+    let skills = SkillManager::new(cfg_dir.path());
+    let memory = MemoryManager::new(cfg_dir.path());
+    let artifacts = ArtifactManager::new(cfg_dir.path());
+    let orchestrator = AgentOrchestrator::new();
+    orchestrator.set_mode(AgentMode::Super);
+
+    let mut events = Vec::new();
+    let reply = orchestrator
+        .run_turn(
+            "turn-browser-ui",
+            None,
+            vec![ChatMessage {
+                role: ChatRole::User,
+                content: format!("Open http://{web_addr}/ and summarize it"),
+                tool_calls: vec![],
+                tool_call_id: None,
+                tool_name: None,
+            }],
+            &providers,
+            &workspace,
+            &skills,
+            &memory,
+            &artifacts,
+            |ev| events.push(ev),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(reply, "Fetched Needle Docs cleanly.");
+    assert!(events.iter().any(|ev| matches!(
+        ev,
+        AgentEvent::BrowserActivity { action, status, .. }
+            if action == "extract" && status == "running"
+    )));
+    assert!(events.iter().any(|ev| matches!(
+        ev,
+        AgentEvent::BrowserActivity { action, status, content_markdown: Some(md), .. }
+            if action == "extract" && status == "done" && md.contains("Needle 3")
+    )));
+}

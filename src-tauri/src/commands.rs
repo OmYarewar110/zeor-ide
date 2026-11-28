@@ -978,7 +978,7 @@ pub async fn browser_control_cmd(
 ) -> ZeorResult<serde_json::Value> {
     run_blocking(&state, move |st| {
         let root = st.workspace.active_root().ok();
-        st.vision.browser_control(
+        let res = st.vision.browser_control(
             root.as_deref(),
             &action,
             url.as_deref(),
@@ -987,7 +987,22 @@ pub async fn browser_control_cmd(
             expression.as_deref(),
             width.unwrap_or(1440),
             height.unwrap_or(900),
-        )
+        )?;
+        if action.trim().eq_ignore_ascii_case("close") {
+            return Ok(res);
+        }
+        let mut out = res;
+        if let Some((dom, shot_b64)) = st.vision.capture_browser_live_snapshot(root.as_deref()) {
+            if let Some(obj) = out.as_object_mut() {
+                if let Some(d) = dom {
+                    obj.insert("dom".to_string(), serde_json::to_value(d).unwrap_or(serde_json::Value::Null));
+                }
+                if let Some(b64) = shot_b64 {
+                    obj.insert("screenshotBase64".to_string(), serde_json::Value::String(b64));
+                }
+            }
+        }
+        Ok(out)
     })
     .await
 }

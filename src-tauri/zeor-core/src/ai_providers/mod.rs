@@ -144,6 +144,7 @@ impl AiProviderManager {
             }
             AdapterProtocol::Anthropic => anthropic::check_connection(&self.client, &effective).await,
             AdapterProtocol::Gemini => gemini::check_connection(&self.client, &effective).await,
+            AdapterProtocol::CactusNeedle => adapters::cactus_needle::check_connection(&effective).await,
         }
     }
 
@@ -173,6 +174,9 @@ impl AiProviderManager {
                     on_chunk(StreamChunk::Text(delta));
                 })
                 .await
+            }
+            AdapterProtocol::CactusNeedle => {
+                adapters::cactus_needle::complete_with_tools(&cfg, messages, tools, on_chunk).await
             }
         }
     }

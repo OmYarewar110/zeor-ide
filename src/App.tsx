@@ -5,8 +5,11 @@ import { ProviderSetup } from './components/ProviderSetup';
 import { ProjectHub } from './components/ProjectHub';
 import { FileExplorer } from './components/FileExplorer';
 import {
+  AI_BROWSER_TAB_PATH,
   isBinaryPreviewExtension,
   type AgentFileDiff,
+  type AiBrowserState,
+  type BrowserDomSnapshot,
   type OpenTab,
 } from './lib/fileKinds';
 import type { PaletteCommand, PaletteMode } from './components/CommandPalette';
@@ -69,6 +72,23 @@ type Screen = 'startup' | 'providers' | 'projects' | 'workspace';
 
 const FIRST_LAUNCH_KEY = 'zeor:first_launch_done';
 
+const INITIAL_AI_BROWSER_STATE: AiBrowserState = {
+  isOpen: false,
+  isBrowsing: false,
+  activeSubView: 'viewport',
+  action: 'idle',
+  url: '',
+  title: '',
+  selector: null,
+  textPreview: null,
+  statusDetail: '',
+  screenshotBase64: null,
+  domReport: null,
+  contentMarkdown: null,
+  modelLabel: 'Needle 3 Web Browser',
+  steps: [],
+};
+
 export function App() {
   const [screen, setScreen] = useState<Screen>('startup');
   const [presets, setPresets] = useState<ProviderPreset[]>([]);
@@ -81,6 +101,7 @@ export function App() {
   const [tree, setTree] = useState<FileNode[]>([]);
   const [tabs, setTabs] = useState<OpenTab[]>([]);
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
+  const [aiBrowser, setAiBrowser] = useState<AiBrowserState>(INITIAL_AI_BROWSER_STATE);
 
   const [showExplorer, setShowExplorer] = useState(true);
   const [showTerminal, setShowTerminal] = useState(true);
@@ -418,13 +439,104 @@ export function App() {
   };
 
   const handleCloseTab = (relativePath: string) => {
+    if (relativePath === AI_BROWSER_TAB_PATH) {
+      setAiBrowser((prev) => ({ ...prev, isOpen: false }));
+      if (activeFilePath === AI_BROWSER_TAB_PATH) {
+        setActiveFilePath(tabsRef.current[0]?.path ?? null);
+      }
+      return;
+    }
     setTabs((prev) => {
       const next = prev.filter((t) => t.path !== relativePath);
       if (activeFilePath === relativePath) {
-        setActiveFilePath(next[0]?.path ?? null);
+        setActiveFilePath(next[0]?.path ?? (aiBrowser.isOpen ? AI_BROWSER_TAB_PATH : null));
       }
       return next;
     });
+  };
+
+  const applyManualBrowserResult = (action: string, targetUrl: string, res: unknown) => {
+    const obj = (res && typeof res === 'object' ? res : {}) as {
+      dom?: BrowserDomSnapshot | null;
+      screenshotBase64?: string | null;
+      status?: string;
+    };
+    const dom = obj.dom ?? null;
+    const resolvedUrl = dom?.url || targetUrl;
+    const resolvedTitle = dom?.title || '';
+    setAiBrowser((prev) => ({
+      ...prev,
+      isOpen: true,
+      isBrowsing: false,
+      activeSubView: obj.screenshotBase64 ? 'viewport' : prev.activeSubView,
+      action,
+      url: resolvedUrl || prev.url,
+      title: resolvedTitle || prev.title,
+      statusDetail: obj.status || `Loaded ${resolvedUrl || prev.url}`,
+      screenshotBase64: obj.screenshotBase64 ?? prev.screenshotBase64,
+      domReport: dom ?? prev.domReport,
+      modelLabel: 'Zeor Browser',
+      steps: [
+        ...prev.steps.slice(-24),
+        {
+          id: `manual-${Date.now()}`,
+          action,
+          status: 'done',
+          url: resolvedUrl || prev.url,
+          title: resolvedTitle,
+          statusDetail: obj.status || `Loaded ${resolvedUrl}`,
+          modelLabel: 'Zeor Browser',
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      ],
+    }));
+  };
+
+  const handleBrowserNavigate = async (url: string) => {
+    if (!isTauriRuntime()) return;
+    setAiBrowser((prev) => ({
+      ...prev,
+      isOpen: true,
+      isBrowsing: true,
+      action: 'navigate',
+      url,
+      statusDetail: `Opening ${url}`,
+    }));
+    try {
+      const res = await ipc.browserControl({ action: 'navigate', url });
+      applyManualBrowserResult('navigate', url, res);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAiBrowser((prev) => ({
+        ...prev,
+        isBrowsing: false,
+        statusDetail: `ERROR: ${msg}`,
+      }));
+    }
+  };
+
+  const handleBrowserRefresh = async () => {
+    if (!isTauriRuntime()) return;
+    const targetUrl = aiBrowser.url || 'https://cactuscompute.com/needle';
+    setAiBrowser((prev) => ({
+      ...prev,
+      isBrowsing: true,
+      action: 'dom',
+      statusDetail: `Refreshing ${targetUrl}`,
+    }));
+    try {
+      const res = aiBrowser.url
+        ? await ipc.browserControl({ action: 'dom' })
+        : await ipc.browserControl({ action: 'navigate', url: targetUrl });
+      applyManualBrowserResult('refresh', targetUrl, res);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAiBrowser((prev) => ({
+        ...prev,
+        isBrowsing: false,
+        statusDetail: `ERROR: ${msg}`,
+      }));
+    }
   };
 
   // Global VS Code IDE keyboard shortcuts across workspace
@@ -635,6 +747,49 @@ export function App() {
         });
       } else if (ev.type === 'checkpoint_created') {
         setCheckpoints((prev) => [ev.checkpoint, ...prev.filter((c) => c.id !== ev.checkpoint.id)]);
+      } else if (ev.type === 'browser_activity') {
+        setActiveFilePath(AI_BROWSER_TAB_PATH);
+        setAiBrowser((prev) => {
+          const nextSubView: AiBrowserState['activeSubView'] = ev.screenshot_base64
+            ? 'viewport'
+            : ev.content_markdown && !prev.screenshotBase64
+              ? 'markdown'
+              : prev.activeSubView;
+          const stepId = `${ev.turn_id}-${ev.action}-${ev.url}-${ev.selector ?? ''}`;
+          const existingIdx = prev.steps.findIndex((s) => s.id === stepId);
+          const nextStep = {
+            id: stepId,
+            action: ev.action,
+            status: ev.status,
+            url: ev.url || prev.url,
+            title: ev.title || prev.title,
+            selector: ev.selector ?? null,
+            textPreview: ev.text_preview ?? null,
+            statusDetail: ev.status_detail,
+            modelLabel: ev.model_label || prev.modelLabel,
+            timestamp: new Date().toLocaleTimeString(),
+          };
+          const steps =
+            existingIdx >= 0
+              ? prev.steps.map((s, idx) => (idx === existingIdx ? nextStep : s))
+              : [...prev.steps.slice(-24), nextStep];
+          return {
+            isOpen: true,
+            isBrowsing: ev.status === 'running',
+            activeSubView: nextSubView,
+            action: ev.action,
+            url: ev.url || prev.url,
+            title: ev.title || prev.title,
+            selector: ev.selector ?? null,
+            textPreview: ev.text_preview ?? null,
+            statusDetail: ev.status_detail,
+            screenshotBase64: ev.screenshot_base64 ?? prev.screenshotBase64,
+            domReport: ev.dom_report ?? prev.domReport,
+            contentMarkdown: ev.content_markdown ?? prev.contentMarkdown,
+            modelLabel: ev.model_label || prev.modelLabel,
+            steps,
+          };
+        });
       } else if (ev.type === 'tool_start') {
         const args = ev.arguments as { path?: string } | undefined;
         if (args?.path && (ev.tool_name === 'write_file' || ev.tool_name === 'edit_file')) {
@@ -696,6 +851,7 @@ export function App() {
       setAgentStatusDetail(null);
       setAgentEditingPath(null);
       setPendingApproval(null);
+      setAiBrowser((prev) => (prev.isBrowsing ? { ...prev, isBrowsing: false } : prev));
       void Promise.all([
         refreshTree(),
         refreshGitAndCheckpoints(),
@@ -887,6 +1043,15 @@ export function App() {
         category: 'View',
         shortcut: 'Ctrl+Shift+H',
         run: () => setShowChatSessions((v) => !v),
+      },
+      {
+        id: 'view-ai-browser',
+        label: 'Open Live AI Browser in Editor',
+        category: 'View',
+        run: () => {
+          setAiBrowser((prev) => ({ ...prev, isOpen: true }));
+          setActiveFilePath(AI_BROWSER_TAB_PATH);
+        },
       },
       {
         id: 'editor-wrap',
@@ -1262,6 +1427,7 @@ export function App() {
               activePath={activeFilePath}
               agentEditingPath={agentEditingPath}
               agentDiffs={agentDiffs}
+              aiBrowser={aiBrowser}
               fontSize={editorFontSize}
               wordWrap={wordWrap}
               minimapEnabled={minimapEnabled}
@@ -1276,6 +1442,15 @@ export function App() {
               onToggleWordWrap={() => setWordWrap((v) => !v)}
               onToggleMinimap={() => setMinimapEnabled((v) => !v)}
               onOpenPalette={(m) => setPaletteMode(m)}
+              onOpenAiBrowser={() => {
+                setAiBrowser((prev) => ({ ...prev, isOpen: true }));
+                setActiveFilePath(AI_BROWSER_TAB_PATH);
+              }}
+              onBrowserNavigate={handleBrowserNavigate}
+              onBrowserRefresh={handleBrowserRefresh}
+              onChangeBrowserSubView={(subView) =>
+                setAiBrowser((prev) => ({ ...prev, activeSubView: subView }))
+              }
               onToggleDiffView={(path) =>
                 setAgentDiffs((prev) => {
                   const cur = prev[path];

@@ -25,9 +25,9 @@
     <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest"><strong>Download Latest Release »</strong></a>
     <br />
     <br />
-    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/Zeor-IDE-0.1.2-x64-setup.exe">Windows Installer (.exe)</a>
+    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.3/Zeor-IDE-0.1.3-x64-setup.exe">Windows Installer (.exe)</a>
     &middot;
-    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/zeor-ide.exe">Portable (.exe)</a>
+    <a href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.3/zeor-ide.exe">Portable (.exe)</a>
     &middot;
     <a href="https://github.com/OmYarewar110/zeor-ide/issues/new?labels=bug">Report Bug</a>
     &middot;
@@ -74,7 +74,7 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-> **What is Zeor IDE?** Zeor IDE is a lightweight, Rust-native agentic AI desktop IDE for Windows x64 built with **Tauri v2**, **React 19**, **Monaco Editor**, and **xterm.js**. It unites VS Code–style navigation, multi-format file previews, multi-provider cloud and local LLMs (OpenAI, Anthropic, Gemini, NVIDIA NIM, Ollama, LM Studio), integrated ConPTY terminals, MCP servers, and separated self-evolving vector RAG memory in a `12.33 MB` NSIS installer.
+> **What is Zeor IDE?** Zeor IDE is a lightweight, Rust-native agentic AI desktop IDE for Windows x64 built with **Tauri v2**, **React 19**, **Monaco Editor**, and **xterm.js**. It unites VS Code–style navigation, multi-format file previews, multi-provider cloud and local LLMs (OpenAI, Anthropic, Gemini, NVIDIA NIM, Ollama, LM Studio), integrated ConPTY terminals, MCP servers, and separated self-evolving vector RAG memory in a `12.36 MB` NSIS installer.
 
 ### Feature Matrix
 
@@ -146,8 +146,8 @@ Generated automatically with [`lowlighter/metrics`](https://github.com/lowlighte
 
 Download from [**GitHub Releases**](https://github.com/OmYarewar110/zeor-ide/releases/latest):
 
-1. **NSIS Setup Installer (Recommended):** [`Zeor-IDE-0.1.2-x64-setup.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/Zeor-IDE-0.1.2-x64-setup.exe)
-2. **Portable Executable:** [`zeor-ide.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.2/zeor-ide.exe) *(requires Microsoft Edge WebView2 Runtime, built into Windows 10/11)*
+1. **NSIS Setup Installer (Recommended):** [`Zeor-IDE-0.1.3-x64-setup.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.3/Zeor-IDE-0.1.3-x64-setup.exe)
+2. **Portable Executable:** [`zeor-ide.exe`](https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.3/zeor-ide.exe) *(requires Microsoft Edge WebView2 Runtime, built into Windows 10/11)*
 
 ### Prerequisites
 
@@ -229,7 +229,7 @@ Download from [**GitHub Releases**](https://github.com/OmYarewar110/zeor-ide/rel
 
 <details>
   <summary><strong>How do I install Zeor IDE on Windows?</strong></summary>
-  <p>Download <code>Zeor-IDE-0.1.2-x64-setup.exe</code> (<code>12.33 MB</code> NSIS installer) or <code>zeor-ide.exe</code> (<code>19.75 MB</code> portable binary) from <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest">GitHub Releases</a>.</p>
+  <p>Download <code>Zeor-IDE-0.1.3-x64-setup.exe</code> (<code>12.36 MB</code> NSIS installer) or <code>zeor-ide.exe</code> (<code>19.82 MB</code> portable binary) from <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest">GitHub Releases</a>.</p>
 </details>
 
 ---

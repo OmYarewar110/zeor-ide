@@ -14,7 +14,8 @@ export type ProviderKind =
   | 'xai'
   | 'ollama'
   | 'lm_studio'
-  | 'custom_local';
+  | 'custom_local'
+  | 'cactus_needle';
 
 export interface ProviderPreset {
   kind: ProviderKind;
@@ -530,6 +531,29 @@ export type AgentEvent =
       diff_preview?: string | null;
     }
   | { type: 'checkpoint_created'; turn_id: string; checkpoint: CheckpointRecord }
+  | {
+      type: 'browser_activity';
+      turn_id: string;
+      action: string;
+      status: 'running' | 'done' | 'error';
+      url: string;
+      title: string;
+      selector?: string | null;
+      text_preview?: string | null;
+      status_detail: string;
+      screenshot_base64?: string | null;
+      dom_report?: {
+        url?: string;
+        title?: string;
+        textExcerpt?: string;
+        interactiveCount?: number;
+        brokenImages?: number;
+        horizontalOverflowPx?: number;
+        consoleErrors?: string[];
+      } | null;
+      content_markdown?: string | null;
+      model_label: string;
+    }
   | { type: 'turn_completed'; turn_id: string; final_text: string }
   | { type: 'turn_failed'; turn_id: string; error: { code: string; message: string } };
 

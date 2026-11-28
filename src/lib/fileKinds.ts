@@ -17,6 +17,48 @@ export interface OpenTab {
   sizeBytes?: number;
 }
 
+export const AI_BROWSER_TAB_PATH = '__zeor_ai_browser__';
+
+export interface BrowserDomSnapshot {
+  url?: string;
+  title?: string;
+  textExcerpt?: string;
+  interactiveCount?: number;
+  brokenImages?: number;
+  horizontalOverflowPx?: number;
+  consoleErrors?: string[];
+}
+
+export interface BrowserTimelineStep {
+  id: string;
+  action: string;
+  status: 'running' | 'done' | 'error';
+  url: string;
+  title: string;
+  selector?: string | null;
+  textPreview?: string | null;
+  statusDetail: string;
+  modelLabel: string;
+  timestamp: string;
+}
+
+export interface AiBrowserState {
+  isOpen: boolean;
+  isBrowsing: boolean;
+  activeSubView: 'viewport' | 'iframe' | 'dom' | 'markdown';
+  action: string;
+  url: string;
+  title: string;
+  selector?: string | null;
+  textPreview?: string | null;
+  statusDetail: string;
+  screenshotBase64?: string | null;
+  domReport?: BrowserDomSnapshot | null;
+  contentMarkdown?: string | null;
+  modelLabel: string;
+  steps: BrowserTimelineStep[];
+}
+
 export interface AgentFileDiff {
   before: string;
   after: string;

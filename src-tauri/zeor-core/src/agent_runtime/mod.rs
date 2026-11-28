@@ -72,6 +72,20 @@ pub enum AgentEvent {
         turn_id: String,
         checkpoint: CheckpointRecord,
     },
+    BrowserActivity {
+        turn_id: String,
+        action: String,
+        status: String,
+        url: String,
+        title: String,
+        selector: Option<String>,
+        text_preview: Option<String>,
+        status_detail: String,
+        screenshot_base64: Option<String>,
+        dom_report: Option<Value>,
+        content_markdown: Option<String>,
+        model_label: String,
+    },
     TurnCompleted {
         turn_id: String,
         final_text: String,
@@ -794,6 +808,7 @@ impl AgentOrchestrator {
                                     &tc.id,
                                     &tc.name,
                                     &tc.arguments,
+                                    &agent_model_label,
                                     Some(strip_open_file_marker(&last_user_text)),
                                     workspace,
                                     artifacts,
@@ -815,6 +830,7 @@ impl AgentOrchestrator {
                                 &tc.id,
                                 &tc.name,
                                 &tc.arguments,
+                                &agent_model_label,
                                 Some(strip_open_file_marker(&last_user_text)),
                                 workspace,
                                 artifacts,
@@ -1234,11 +1250,69 @@ fn parse_fallback_tool_json(
     })
 }
 
+fn extract_browser_hint(tool_name: &str, args: &Value) -> Option<(String, String, Option<String>, Option<String>)> {
+    match tool_name {
+        "browser_control" => {
+            let action = args
+                .get("action")
+                .and_then(|v| v.as_str())
+                .unwrap_or("navigate")
+                .to_string();
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let selector = args
+                .get("selector")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let text_preview = args
+                .get("text")
+                .or_else(|| args.get("expression"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.chars().take(160).collect());
+            Some((action, url, selector, text_preview))
+        }
+        "capture_website_ss" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            Some(("screenshot".to_string(), url, None, None))
+        }
+        "fetch_webpage" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            Some(("extract".to_string(), url, None, None))
+        }
+        "web_search" => {
+            let query = args
+                .get("query")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            Some((
+                "search".to_string(),
+                "search://web".to_string(),
+                None,
+                Some(query),
+            ))
+        }
+        _ => None,
+    }
+}
+
 async fn run_and_emit<F: FnMut(AgentEvent)>(
     turn_id: &str,
     call_id: &str,
     tool_name: &str,
     args: &Value,
+    model_label: &str,
     user_prompt: Option<&str>,
     workspace: &WorkspaceManager,
     artifacts: &ArtifactManager,
@@ -1256,6 +1330,42 @@ async fn run_and_emit<F: FnMut(AgentEvent)>(
         phase: "coding".to_string(),
         detail: format!("Executing {tool_name}"),
     });
+
+    let browser_hint = extract_browser_hint(tool_name, args);
+    if let Some((ref action, ref hint_url, ref selector, ref text_preview)) = browser_hint {
+        let initial_url = if hint_url.is_empty() {
+            vision
+                .and_then(|vm| vm.current_browser_url())
+                .unwrap_or_default()
+        } else {
+            hint_url.clone()
+        };
+        let detail = match action.as_str() {
+            "open" | "navigate" => format!("Opening {initial_url}"),
+            "click" => format!("Clicking {}", selector.as_deref().unwrap_or("element")),
+            "type" | "fill" => format!("Typing into {}", selector.as_deref().unwrap_or("input")),
+            "search" => format!("Searching web: {}", text_preview.as_deref().unwrap_or("")),
+            "extract" => format!("Reading {initial_url}"),
+            "screenshot" => format!("Capturing {initial_url}"),
+            "dom" | "inspect" => "Inspecting live DOM & console".to_string(),
+            _ => format!("Browser {action}"),
+        };
+        emit(AgentEvent::BrowserActivity {
+            turn_id: turn_id.to_string(),
+            action: action.clone(),
+            status: "running".to_string(),
+            url: initial_url,
+            title: String::new(),
+            selector: selector.clone(),
+            text_preview: text_preview.clone(),
+            status_detail: detail,
+            screenshot_base64: None,
+            dom_report: None,
+            content_markdown: None,
+            model_label: model_label.to_string(),
+        });
+    }
+
     let res = if tool_name.starts_with("mcp__") {
         mcp.call_prefixed_tool(tool_name, args).await.map(|output| {
             crate::agent_runtime::tools::ToolExecutionOutput {
@@ -1282,6 +1392,77 @@ async fn run_and_emit<F: FnMut(AgentEvent)>(
     };
     match res {
         Ok(out) => {
+            if let Some((action, hint_url, selector, text_preview)) = browser_hint {
+                let root = workspace.active_root().ok();
+                let mut live_url = hint_url;
+                let mut live_title = String::new();
+                let mut screenshot_base64 = None;
+                let mut dom_report = None;
+                let mut content_markdown = None;
+
+                if tool_name == "browser_control" && action != "close" {
+                    if let Some(vm) = vision {
+                        if let Some((dom, b64)) = tokio::task::block_in_place(|| {
+                            vm.capture_browser_live_snapshot(root.as_deref())
+                        }) {
+                            if let Some(ref d) = dom {
+                                if !d.url.is_empty() {
+                                    live_url = d.url.clone();
+                                }
+                                if !d.title.is_empty() {
+                                    live_title = d.title.clone();
+                                }
+                            }
+                            dom_report = dom.and_then(|d| serde_json::to_value(d).ok());
+                            screenshot_base64 = b64;
+                        }
+                    }
+                } else if tool_name == "capture_website_ss" {
+                    if let Ok(parsed) = serde_json::from_str::<Value>(&out.output) {
+                        if let Some(path_str) = parsed
+                            .get("screenshot")
+                            .and_then(|s| s.get("imagePath"))
+                            .and_then(|v| v.as_str())
+                        {
+                            if let Ok(bytes) = std::fs::read(path_str) {
+                                screenshot_base64 =
+                                    Some(crate::vision::browser::encode_base64(&bytes));
+                            }
+                        }
+                        if let Some(summary) = parsed
+                            .get("visionAnalysis")
+                            .and_then(|a| a.get("markdown"))
+                            .and_then(|v| v.as_str())
+                        {
+                            content_markdown = Some(summary.to_string());
+                        }
+                    }
+                } else if tool_name == "fetch_webpage" || tool_name == "web_search" {
+                    content_markdown = Some(out.output.clone());
+                }
+
+                if live_url.is_empty() {
+                    live_url = vision
+                        .and_then(|vm| vm.current_browser_url())
+                        .unwrap_or_default();
+                }
+
+                emit(AgentEvent::BrowserActivity {
+                    turn_id: turn_id.to_string(),
+                    action: action.clone(),
+                    status: "done".to_string(),
+                    url: live_url.clone(),
+                    title: live_title,
+                    selector,
+                    text_preview,
+                    status_detail: format!("Completed {action} on {live_url}"),
+                    screenshot_base64,
+                    dom_report,
+                    content_markdown,
+                    model_label: model_label.to_string(),
+                });
+            }
+
             emit(AgentEvent::ToolFinished {
                 turn_id: turn_id.to_string(),
                 call_id: call_id.to_string(),
@@ -1295,6 +1476,22 @@ async fn run_and_emit<F: FnMut(AgentEvent)>(
         }
         Err(err) => {
             let msg = format!("ERROR [{}]: {}", err.code, err.message);
+            if let Some((action, hint_url, selector, text_preview)) = browser_hint {
+                emit(AgentEvent::BrowserActivity {
+                    turn_id: turn_id.to_string(),
+                    action,
+                    status: "error".to_string(),
+                    url: hint_url,
+                    title: String::new(),
+                    selector,
+                    text_preview,
+                    status_detail: msg.clone(),
+                    screenshot_base64: None,
+                    dom_report: None,
+                    content_markdown: None,
+                    model_label: model_label.to_string(),
+                });
+            }
             emit(AgentEvent::ToolFinished {
                 turn_id: turn_id.to_string(),
                 call_id: call_id.to_string(),

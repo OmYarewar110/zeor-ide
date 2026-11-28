@@ -1139,4 +1139,75 @@ describe('Zeor IDE UI & Workflows', () => {
     fireEvent.click(screen.getByTitle('Go to Line (Ctrl+G)'));
     expect(onOpenPalette).toHaveBeenCalledWith('goto');
   });
+
+  it('renders Live AI Browser View inside EditorPane and supports Needle 3 Web Browser local preset', async () => {
+    const onNavigate = vi.fn().mockResolvedValue(undefined);
+    const onChangeSubView = vi.fn();
+
+    render(
+      <EditorPane
+        tabs={[{ path: 'src/index.ts', content: 'console.log(1);', savedContent: 'console.log(1);' }]}
+        activePath="__zeor_ai_browser__"
+        agentEditingPath={null}
+        aiBrowser={{
+          isOpen: true,
+          isBrowsing: true,
+          activeSubView: 'viewport',
+          action: 'navigate',
+          url: 'https://cactuscompute.com/needle',
+          title: 'Needle 3 - Cactus Compute',
+          selector: 'a.docs-link',
+          statusDetail: 'Opening https://cactuscompute.com/needle',
+          screenshotBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+          domReport: {
+            url: 'https://cactuscompute.com/needle',
+            title: 'Needle 3 - Cactus Compute',
+            textExcerpt: 'Needle 3 foundation model for tool calls.',
+            interactiveCount: 18,
+            brokenImages: 0,
+            horizontalOverflowPx: 0,
+            consoleErrors: [],
+          },
+          contentMarkdown: '# Needle 3',
+          modelLabel: 'Needle 3 Web Browser (Cactus Local)',
+          steps: [
+            {
+              id: 's1',
+              action: 'navigate',
+              status: 'done',
+              url: 'https://cactuscompute.com/needle',
+              title: 'Needle 3 - Cactus Compute',
+              selector: null,
+              textPreview: null,
+              statusDetail: 'Completed navigate',
+              modelLabel: 'Needle 3 Web Browser (Cactus Local)',
+              timestamp: '19:30:00',
+            },
+          ],
+        }}
+        onSelectTab={() => {}}
+        onCloseTab={() => {}}
+        onChangeContent={() => {}}
+        onSaveFile={async () => {}}
+        onOpenAiBrowser={() => {}}
+        onBrowserNavigate={onNavigate}
+        onChangeBrowserSubView={onChangeSubView}
+      />,
+    );
+
+    expect(screen.getByLabelText('Live AI Browser View')).toBeInTheDocument();
+    expect(screen.getByText('AI Browsing')).toBeInTheDocument();
+    expect(screen.getByText('Needle 3 Web Browser (Cactus Local)')).toBeInTheDocument();
+    expect(screen.getByLabelText('AI Browsing Timeline')).toHaveTextContent('1. navigate');
+
+    const urlBox = screen.getByLabelText('AI Browser URL') as HTMLInputElement;
+    fireEvent.change(urlBox, { target: { value: 'https://docs.rs' } });
+    fireEvent.submit(urlBox.closest('form')!);
+    await waitFor(() => {
+      expect(onNavigate).toHaveBeenCalledWith('https://docs.rs');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'DOM' }));
+    expect(onChangeSubView).toHaveBeenCalledWith('dom');
+  });
 });

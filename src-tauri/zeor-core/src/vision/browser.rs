@@ -189,18 +189,34 @@ impl HarnessBrowserManager {
         Ok(format!("Navigated harness browser to {url} (title='{title}')"))
     }
 
-    pub fn capture_screenshot(&self, harness_dir: &Path, out_path: &Path) -> ZeorResult<()> {
+    pub fn current_url(&self) -> Option<String> {
+        self.session.lock().as_ref().map(|s| s.current_url.clone())
+    }
+
+    pub fn has_active_session(&self) -> bool {
+        let mut guard = self.session.lock();
+        if let Some(ref mut s) = *guard {
+            return s.child.try_wait().ok().flatten().is_none();
+        }
+        false
+    }
+
+    pub fn capture_screenshot_base64(&self, harness_dir: &Path) -> ZeorResult<String> {
         let port = self.ensure_session(harness_dir, 1440, 900)?;
         let res = self.cdp_call(
             port,
             "Page.captureScreenshot",
             json!({ "format": "png", "fromSurface": true }),
         )?;
-        let b64 = res
-            .get("data")
+        res.get("data")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| ZeorError::new("BROWSER_SS_EMPTY", "CDP captureScreenshot returned empty payload", true))?;
-        let png_bytes = decode_base64(b64).ok_or_else(|| {
+            .map(str::to_string)
+            .ok_or_else(|| ZeorError::new("BROWSER_SS_EMPTY", "CDP captureScreenshot returned empty payload", true))
+    }
+
+    pub fn capture_screenshot(&self, harness_dir: &Path, out_path: &Path) -> ZeorResult<()> {
+        let b64 = self.capture_screenshot_base64(harness_dir)?;
+        let png_bytes = decode_base64(&b64).ok_or_else(|| {
             ZeorError::new("BROWSER_SS_B64", "Invalid base64 image returned by CDP", false)
         })?;
         if let Some(parent) = out_path.parent() {
@@ -532,7 +548,7 @@ fn sha1_base64(input: &str) -> String {
     encode_base64(&digest)
 }
 
-fn encode_base64(bytes: &[u8]) -> String {
+pub fn encode_base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {

@@ -22,10 +22,13 @@ import {
 } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
 import { sanitizeSvg } from './MarkdownMessage';
+import { AiBrowserView } from './AiBrowserView';
 import {
+  AI_BROWSER_TAB_PATH,
   classifyFileKind,
   isBinaryPreviewExtension,
   type AgentFileDiff,
+  type AiBrowserState,
   type FilePreviewKind,
   type OpenTab,
 } from '../lib/fileKinds';
@@ -38,6 +41,7 @@ interface EditorPaneProps {
   activePath: string | null;
   agentEditingPath: string | null;
   agentDiffs?: Record<string, AgentFileDiff>;
+  aiBrowser?: AiBrowserState | null;
   fontSize?: number;
   wordWrap?: boolean;
   minimapEnabled?: boolean;
@@ -52,6 +56,10 @@ interface EditorPaneProps {
   onToggleWordWrap?: () => void;
   onToggleMinimap?: () => void;
   onOpenPalette?: (mode: 'commands' | 'files' | 'goto' | 'shortcuts') => void;
+  onOpenAiBrowser?: () => void;
+  onBrowserNavigate?: (url: string) => Promise<void>;
+  onBrowserRefresh?: () => Promise<void>;
+  onChangeBrowserSubView?: (subView: AiBrowserState['activeSubView']) => void;
 }
 
 type ViewLayoutMode = 'code' | 'preview' | 'split';
@@ -105,6 +113,7 @@ export function EditorPane({
   activePath,
   agentEditingPath,
   agentDiffs = {},
+  aiBrowser = null,
   fontSize = 13,
   wordWrap = false,
   minimapEnabled = false,
@@ -119,8 +128,13 @@ export function EditorPane({
   onToggleWordWrap,
   onToggleMinimap,
   onOpenPalette,
+  onOpenAiBrowser,
+  onBrowserNavigate,
+  onBrowserRefresh,
+  onChangeBrowserSubView,
 }: EditorPaneProps) {
-  const activeTab = tabs.find((t) => t.path === activePath) ?? null;
+  const isBrowserTabActive = activePath === AI_BROWSER_TAB_PATH && Boolean(aiBrowser);
+  const activeTab = isBrowserTabActive ? null : tabs.find((t) => t.path === activePath) ?? null;
   const activeDiff = activeTab ? agentDiffs[activeTab.path] : undefined;
   const activeKind: FilePreviewKind = activeTab ? classifyFileKind(activeTab.path) : 'text';
   const supportsToggle =
@@ -504,9 +518,91 @@ export function EditorPane({
               </div>
             );
           })}
+          {aiBrowser?.isOpen && (
+            <div
+              key={AI_BROWSER_TAB_PATH}
+              onAuxClick={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
+                  onCloseTab(AI_BROWSER_TAB_PATH);
+                }
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                height: '100%',
+                padding: '0 12px',
+                borderRight: '1px solid var(--hairline)',
+                background: isBrowserTabActive ? 'var(--bg-page)' : 'transparent',
+                borderTop: isBrowserTabActive ? '2px solid var(--accent)' : '2px solid transparent',
+                flexShrink: 0,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => onSelectTab(AI_BROWSER_TAB_PATH)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
+                  fontSize: 12,
+                  color: isBrowserTabActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Globe size={12} strokeWidth={1.6} color="var(--accent)" />
+                <span>AI Browser</span>
+                {aiBrowser.isBrowsing && (
+                  <span
+                    title="AI currently browsing"
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: 'var(--accent)',
+                    }}
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="Close AI Browser"
+                onClick={() => onCloseTab(AI_BROWSER_TAB_PATH)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 2,
+                  display: 'inline-flex',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <X size={12} strokeWidth={1.5} />
+              </button>
+            </div>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          {onOpenAiBrowser && (
+            <button
+              type="button"
+              className={`bar-btn${isBrowserTabActive ? ' is-active' : ''}`}
+              title="Open Live AI Browser View in Editor"
+              aria-label="Open Live AI Browser View"
+              onClick={onOpenAiBrowser}
+              style={
+                isBrowserTabActive
+                  ? { background: 'var(--accent-muted)', color: 'var(--accent)' }
+                  : undefined
+              }
+            >
+              <Globe size={12} strokeWidth={1.6} />
+              <span>AI Browser</span>
+            </button>
+          )}
           {activeTab && supportsToggle && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
               <button
@@ -689,7 +785,14 @@ export function EditorPane({
 
       {/* Editor & Rich Preview Surface */}
       <div style={{ flex: 1, minHeight: 0, position: 'relative', display: 'flex' }}>
-        {activeTab ? (
+        {isBrowserTabActive && aiBrowser ? (
+          <AiBrowserView
+            state={aiBrowser}
+            onNavigate={onBrowserNavigate}
+            onRefresh={onBrowserRefresh}
+            onChangeSubView={onChangeBrowserSubView}
+          />
+        ) : activeTab ? (
           activeTab.binaryBase64 ? (
             renderPreviewSurface(activeTab, activeKind)
           ) : supportsToggle && currentLayout === 'preview' ? (

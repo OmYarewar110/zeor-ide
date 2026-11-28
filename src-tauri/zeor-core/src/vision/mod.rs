@@ -556,6 +556,25 @@ impl VisionManager {
         }
     }
 
+    /// Returns the currently active browser URL if a harness session exists.
+    pub fn current_browser_url(&self) -> Option<String> {
+        self.browser.current_url()
+    }
+
+    /// Returns a live in-memory viewport snapshot (`dom` report + PNG base64) when the browser harness has an active page.
+    pub fn capture_browser_live_snapshot(
+        &self,
+        workspace_root: Option<&Path>,
+    ) -> Option<(Option<BrowserDomReport>, Option<String>)> {
+        if !self.browser.has_active_session() {
+            return None;
+        }
+        let harness_dir = self.effective_harness_dir(workspace_root);
+        let dom = self.browser.inspect_dom(&harness_dir).ok();
+        let shot_b64 = self.browser.capture_screenshot_base64(&harness_dir).ok();
+        Some((dom, shot_b64))
+    }
+
     /// Saves a user-provided screenshot (from clipboard paste, file upload, or workspace path) strictly inside the harness SS space as `"user_ss"`.
     pub fn ingest_user_screenshot(
         &self,

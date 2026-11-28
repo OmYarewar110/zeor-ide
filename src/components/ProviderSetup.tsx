@@ -306,13 +306,26 @@ export function ProviderSetup({
             </div>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Base URL</span>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                {selectedKind === 'cactus_needle' ? 'Local .cact runtime URI / path' : 'Base URL'}
+              </span>
               <input
                 className="input mono"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="https://integrate.api.nvidia.com/v1"
+                placeholder={
+                  selectedKind === 'cactus_needle'
+                    ? 'local://cactus-needle'
+                    : 'https://integrate.api.nvidia.com/v1'
+                }
               />
+              {selectedKind === 'cactus_needle' && (
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Uses local fine-tuned <span className="mono">needle3-browser.cact</span> /{' '}
+                  <span className="mono">needle3.cact</span> from <span className="mono">~/Music</span> or{' '}
+                  <span className="mono">~/.zeor/models</span> — click Fetch Models to detect weights.
+                </span>
+              )}
             </label>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

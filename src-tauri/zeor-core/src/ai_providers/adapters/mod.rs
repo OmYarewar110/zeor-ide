@@ -1,4 +1,5 @@
 pub mod anthropic;
+pub mod cactus_needle;
 pub mod gemini;
 pub mod openai_compat;
 
