@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zeor IDE — Rust-Native Agentic AI Desktop IDE</title>
+    <meta
+      name="description"
+      content="Zeor IDE is a Rust-native agentic AI desktop IDE built with Tauri v2, React, Monaco Editor, and xterm.js. Connect OpenAI, Anthropic, NVIDIA NIM, Gemini, or local Ollama models with isolated vector RAG and ConPTY terminals."
+    />
+    <meta
+      name="keywords"
+      content="Zeor IDE, agentic AI IDE, Rust IDE, Tauri v2 IDE, Monaco Editor, xterm.js, local LLM, Ollama, MCP client, self-evolving RAG, Windows code editor"
+    />
+    <meta name="author" content="Om Yarewar" />
+    <meta property="og:title" content="Zeor IDE — Rust-Native Agentic AI Desktop IDE" />
+    <meta
+      property="og:description"
+      content="Rust-native AI desktop IDE featuring VS Code workflows, multi-provider cloud and local LLMs, self-evolving vector RAG, ConPTY terminal, and in-harness vision."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://omyarewar110.github.io/zeor-ide/" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top">
+          <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="14" fill="#19191B" stroke="#2D2D32" stroke-width="2" />
+            <path d="M16 19H48" stroke="#EDEDED" stroke-width="4.5" stroke-linecap="square" />
+            <path d="M46 21L18 43" stroke="#4F8FF7" stroke-width="5" stroke-linecap="square" />
+            <path d="M16 45H48" stroke="#EDEDED" stroke-width="4.5" stroke-linecap="square" />
+          </svg>
+          <span>Zeor IDE</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#capabilities">Capabilities</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#shortcuts">Shortcuts</a>
+          <a href="#download">Download</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="link-quiet" href="https://github.com/OmYarewar110/zeor-ide" target="_blank" rel="noreferrer">GitHub</a>
+          <a
+            class="btn-primary btn-primary-sm"
+            href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.0/Zeor-IDE-0.1.0-x64-setup.exe"
+          >
+            Download v0.1.0
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container">
+          <div class="hero-head">
+            <div class="hero-meta">
+              <span class="meta-dot" aria-hidden="true"></span>
+              <span class="mono">v0.1.0  |  Windows x64  |  Tauri v2 + Rust</span>
+            </div>
+            <h1>The Rust-native desktop IDE built for local and cloud coding agents</h1>
+            <p class="hero-sub">
+              Zeor IDE pairs a familiar VS Code workspace with an isolated Rust agent runtime, ConPTY terminal execution, separated vector RAG memory, and in-harness visual verification.
+            </p>
+            <div class="hero-cta-row">
+              <a
+                class="btn-primary"
+                href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.0/Zeor-IDE-0.1.0-x64-setup.exe"
+              >
+                Download Windows Installer (.exe)
+              </a>
+              <a
+                class="btn-secondary"
+                href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.0/zeor-ide.exe"
+              >
+                Portable .exe
+              </a>
+            </div>
+            <div class="hero-cta-note mono">
+              Zeor-IDE-0.1.0-x64-setup.exe (12.28 MB)  ·  Requires Windows 10/11 WebView2
+            </div>
+          </div>
+
+          <div class="ide-window" aria-label="Interactive Zeor IDE workbench preview">
+            <div class="ide-titlebar">
+              <div class="ide-title-left">
+                <div class="ide-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <span class="mono">zeor-ide — workspace</span>
+              </div>
+              <div class="ide-mode-tabs" role="tablist" aria-label="Preview views">
+                <button type="button" class="ide-mode-btn is-active" data-pane="editor" role="tab">VS Code Editor</button>
+                <button type="button" class="ide-mode-btn" data-pane="previews" role="tab">File Previews</button>
+                <button type="button" class="ide-mode-btn" data-pane="rag" role="tab">Separated RAG</button>
+                <button type="button" class="ide-mode-btn" data-pane="vision" role="tab">Vision &amp; CDP</button>
+              </div>
+            </div>
+
+            <div class="ide-body">
+              <aside class="ide-explorer" aria-label="Workspace explorer">
+                <div class="ide-pane-label">
+                  <span>Explorer</span>
+                  <span class="mono">zeor-ide</span>
+                </div>
+                <div class="tree-item">src-tauri/zeor-core</div>
+                <div class="tree-item indent">evolve/mod.rs</div>
+                <div class="tree-item indent">vision/browser.rs</div>
+                <div class="tree-item">src/components</div>
+                <div class="tree-item indent is-selected">EditorPane.tsx</div>
+                <div class="tree-item indent">AgentChatPanel.tsx</div>
+                <div class="tree-item indent">CommandPalette.tsx</div>
+                <div class="tree-item">spec/architecture.md</div>
+              </aside>
+
+              <section class="ide-center" aria-label="Code editor pane">
+                <div class="ide-tabstrip">
+                  <div class="editor-tab is-active mono" id="ide-active-tab">EditorPane.tsx</div>
+                  <div class="editor-tab mono">App.tsx</div>
+                </div>
+                <div class="ide-breadcrumbs mono" id="ide-breadcrumbs">src > components > EditorPane.tsx</div>
+                <div class="ide-code-surface">
+                  <pre id="ide-code-content"></pre>
+                </div>
+                <div class="ide-statusbar mono">
+                  <span id="ide-status-left"></span>
+                  <span id="ide-status-right"></span>
+                </div>
+              </section>
+
+              <aside class="ide-chat" aria-label="Zeor Agent panel">
+                <div class="ide-pane-label">
+                  <span>Zeor Agent</span>
+                  <span class="mono">Sandbox</span>
+                </div>
+                <div class="chat-bubble" id="ide-chat-user"></div>
+                <div class="chat-bubble" id="ide-chat-agent"></div>
+                <div class="chat-diff-row mono">
+                  <span id="ide-diff-file"></span>
+                  <span>
+                    <span class="badge-plus" id="ide-diff-plus"></span>
+                    <span class="badge-minus" id="ide-diff-minus"></span>
+                  </span>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="stats-strip" aria-label="Measured build specifications">
+        <div class="container stats-grid">
+          <div class="stat-cell">
+            <div class="stat-value mono">103.4 KB</div>
+            <div class="stat-label">Initial entry JS after Monaco lazy-split</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-value mono">12.28 MB</div>
+            <div class="stat-label">Signed-ready NSIS Windows installer</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-value mono">19.48 MB</div>
+            <div class="stat-label">Stripped LTO standalone .exe binary</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-value mono">47 / 47</div>
+            <div class="stat-label">Passing Rust core unit &amp; integration tests</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="capabilities" class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>Built for real daily engineering work</h2>
+            <p>Every panel is desktop-native, responsive down to compact splits, and verified against workspace boundaries.</p>
+          </div>
+
+          <div class="cap-grid">
+            <article class="cap-card cap-span-7">
+              <h3>VS Code workflows &amp; multi-format previews</h3>
+              <p>Navigate large workspaces with the Command Palette, Quick File Open, Go-to-Line, Explorer search, and breadcrumbs while inspecting non-code files inline.</p>
+              <ul class="cap-list">
+                <li><code>HTML / SVG / Markdown</code><span>Live split rendering with GFM tables, KaTeX math, Mermaid diagrams, and sanitized SVG</span></li>
+                <li><code>PDF / Image / Media</code><span>Native iframe PDF viewer, zoomed image inspect, plus inline video and audio playback</span></li>
+                <li><code>Status &amp; Controls</code><span>Live Ln/Col cursor indicator, word wrap toggle, minimap toggle, and middle-click tab close</span></li>
+              </ul>
+            </article>
+
+            <article class="cap-card cap-span-5">
+              <h3>First-launch gateway freedom</h3>
+              <p>Connect OpenAI, Anthropic, NVIDIA NIM, Gemini, OpenRouter, Groq, DeepSeek, Ollama, or LM Studio by URL and model ID.</p>
+              <ul class="cap-list">
+                <li><code>First-launch gate</code><span>Asks for provider setup once on initial launch, then opens directly to Projects</span></li>
+                <li><code>Three safety modes</code><span>Switch cleanly between Normal approvals, Sandbox confinement, and Super-mode</span></li>
+              </ul>
+            </article>
+
+            <article class="cap-card cap-span-4">
+              <h3>Separated self-evolving RAG</h3>
+              <p>Persistent vector stores isolate skills, custom tools, harness execution patterns, and screenshots without polluting the prompt window.</p>
+              <ul class="cap-list">
+                <li><code>Granular Reset</code><span>Clear individual memory vectors or everything at once inside Settings</span></li>
+              </ul>
+            </article>
+
+            <article class="cap-card cap-span-4">
+              <h3>ConPTY terminal &amp; checkpoints</h3>
+              <p>Run PowerShell or WSL shells directly inside the IDE via <code>portable-pty</code> and roll back any agent turn with automatic diff snapshots.</p>
+              <ul class="cap-list">
+                <li><code>Git Workbench</code><span>Checkout branches, stage/commit/push, and manage parallel worktrees</span></li>
+              </ul>
+            </article>
+
+            <article class="cap-card cap-span-4">
+              <h3>In-harness vision &amp; browser</h3>
+              <p>Capture primary displays or inspect rendered web pages via pure-Rust CDP inside workspace confinement with CPU/GPU auto-tuning.</p>
+              <ul class="cap-list">
+                <li><code>Screenshot RAG</code><span>Compares Old, New, Combined, and User visual captures cleanly</span></li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <h2>Three-layer Rust and React architecture</h2>
+            <p>Heavy editor workers and terminal buffers load on demand while state, processes, and file I/O execute in pure Rust.</p>
+          </div>
+
+          <div class="arch-grid">
+            <div class="arch-panel">
+              <div class="arch-kicker mono">Layer 01  ·  Frontend Shell</div>
+              <h3>React 19 + Monaco + xterm.js</h3>
+              <p>Modular interface with Suspense code splitting, responsive splitters, startup logo zoom choreography, and full keyboard accessibility.</p>
+              <div class="module-tags">
+                <span class="module-tag">EditorPane</span>
+                <span class="module-tag">AgentChatPanel</span>
+                <span class="module-tag">TerminalDock</span>
+                <span class="module-tag">CommandPalette</span>
+                <span class="module-tag">McpStoreModal</span>
+              </div>
+            </div>
+
+            <div class="arch-panel">
+              <div class="arch-kicker mono">Layer 02  ·  Tauri v2 Host</div>
+              <h3>Typed IPC &amp; Native Events</h3>
+              <p>Streams token deltas, file watcher diffs, ConPTY stdout, and live browser screenshots cleanly over Tauri event channels.</p>
+              <div class="module-tags">
+                <span class="module-tag">commands.rs</span>
+                <span class="module-tag">main.rs</span>
+                <span class="module-tag">tauri-plugin-dialog</span>
+                <span class="module-tag">NSIS Bundler</span>
+              </div>
+            </div>
+
+            <div class="arch-panel">
+              <div class="arch-kicker mono">Layer 03  ·  zeor-core Engine</div>
+              <h3>Pure Rust Runtime</h3>
+              <p>Handles streaming model adapters, workspace path confinement, MCP stdio/HTTP servers, checkpoints, and separated vector stores.</p>
+              <div class="module-tags">
+                <span class="module-tag">agent_runtime</span>
+                <span class="module-tag">ai_providers</span>
+                <span class="module-tag">terminal_pty</span>
+                <span class="module-tag">evolve</span>
+                <span class="module-tag">vision</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="shortcuts" class="section">
+        <div class="container">
+          <div class="shortcut-bar">
+            <div class="section-head" style="margin-bottom: 0;">
+              <h2>Keyboard shortcuts</h2>
+              <p>VS Code bindings active across the editor, explorer, terminal, and agent modals.</p>
+            </div>
+            <label for="shortcut-filter" class="mono" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Filter shortcuts</label>
+            <input
+              id="shortcut-filter"
+              class="shortcut-input"
+              type="search"
+              placeholder="Filter shortcuts (e.g. git, terminal, wrap)"
+              aria-label="Filter keyboard shortcuts"
+            />
+          </div>
+
+          <table class="shortcut-table">
+            <thead>
+              <tr>
+                <th>Shortcut</th>
+                <th>Command</th>
+                <th>Scope</th>
+              </tr>
+            </thead>
+            <tbody id="shortcut-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="download" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <h2>Install Zeor IDE or build from source</h2>
+            <p>Download prebuilt Windows binaries from GitHub Releases or compile locally with Node.js and Rust.</p>
+          </div>
+
+          <div class="download-grid">
+            <div class="download-card">
+              <div>
+                <h3>Windows NSIS Installer (x64)</h3>
+                <p>Recommended desktop setup with Start Menu shortcut, uninstaller, and per-user WebView2 integration.</p>
+              </div>
+              <div>
+                <a
+                  class="btn-primary"
+                  href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.0/Zeor-IDE-0.1.0-x64-setup.exe"
+                >
+                  Download Zeor-IDE-0.1.0-x64-setup.exe (12.28 MB)
+                </a>
+              </div>
+            </div>
+
+            <div class="download-card">
+              <div>
+                <h3>Portable Executable (x64)</h3>
+                <p>Single stripped LTO Windows executable you can launch directly from any folder without installation.</p>
+              </div>
+              <div>
+                <a
+                  class="btn-secondary"
+                  href="https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.0/zeor-ide.exe"
+                >
+                  Download zeor-ide.exe (19.48 MB)
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="cli-box">
+            <code id="build-cmd" class="mono">git clone https://github.com/OmYarewar110/zeor-ide.git &amp;&amp; cd zeor-ide &amp;&amp; npm install &amp;&amp; npm run tauri:build</code>
+            <button type="button" class="copy-btn" data-copy-target="build-cmd">Copy command</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Zeor IDE  ·  Built by Om Yarewar</span>
+        <div class="footer-links">
+          <a href="https://github.com/OmYarewar110/zeor-ide" target="_blank" rel="noreferrer">Repository</a>
+          <a href="https://github.com/OmYarewar110/zeor-ide/releases" target="_blank" rel="noreferrer">Releases</a>
+          <a href="https://github.com/OmYarewar110/zeor-ide/issues" target="_blank" rel="noreferrer">Issues</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

@@ -20,6 +20,8 @@
   <p align="center">
     Rust-native agentic AI desktop IDE built with Tauri v2, React 19, Monaco Editor, and xterm.js.
     <br />
+    <a href="https://omyarewar110.github.io/zeor-ide/"><strong>Product Website »</strong></a>
+    &middot;
     <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest"><strong>Download Latest Release »</strong></a>
     <br />
     <br />
