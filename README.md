@@ -74,7 +74,7 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-**Zeor IDE** pairs a fast, VS Code–familiar desktop coding workspace with an autonomous Rust AI runtime (`zeor-core`). It is engineered for cold-start responsiveness, workspace-confined execution, persistent self-evolving memory, and multi-provider cloud/local LLM freedom.
+> **What is Zeor IDE?** Zeor IDE is a lightweight, Rust-native agentic AI desktop IDE for Windows x64 built with **Tauri v2**, **React 19**, **Monaco Editor**, and **xterm.js**. It unites VS Code–style navigation, multi-format file previews, multi-provider cloud and local LLMs (OpenAI, Anthropic, Gemini, NVIDIA NIM, Ollama, LM Studio), integrated ConPTY terminals, MCP servers, and separated self-evolving vector RAG memory in a `12.28 MB` NSIS installer.
 
 ### Feature Matrix
 
@@ -212,6 +212,25 @@ Download from [**GitHub Releases**](https://github.com/OmYarewar110/zeor-ide/rel
 - `src-tauri/zeor-core/` — Pure Rust core covering `ai_providers`, `agent_runtime`, `terminal_pty`, `workspace_fs`, `evolve`, `vision`, `mcp`, `git_workflow`, `checkpoints`, and `usage`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
+
+## Frequently Asked Questions
+
+<details open>
+  <summary><strong>What AI models and local LLMs does Zeor IDE support?</strong></summary>
+  <p>Zeor IDE supports OpenAI, Anthropic Claude, NVIDIA NIM, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, Ollama, LM Studio, and any custom OpenAI-compatible server endpoint and model ID.</p>
+</details>
+
+<details>
+  <summary><strong>How does Zeor IDE avoid context window bloat during long agent sessions?</strong></summary>
+  <p>Skills, custom reusable tools, harness execution patterns, and screenshots are indexed in separated persistent vector RAG stores inside <code>.zeor/</code> with budgeted retrieval and one-click per-scope or full memory reset in Settings (<code>Ctrl+,</code>).</p>
+</details>
+
+<details>
+  <summary><strong>How do I install Zeor IDE on Windows?</strong></summary>
+  <p>Download <code>Zeor-IDE-0.1.0-x64-setup.exe</code> (<code>12.28 MB</code> NSIS installer) or <code>zeor-ide.exe</code> (<code>19.48 MB</code> portable binary) from <a href="https://github.com/OmYarewar110/zeor-ide/releases/latest">GitHub Releases</a>.</p>
+</details>
 
 ---
 

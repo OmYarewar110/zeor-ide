@@ -10,9 +10,21 @@
     />
     <meta
       name="keywords"
-      content="Zeor IDE, agentic AI IDE, Rust IDE, Tauri v2 IDE, Monaco Editor, xterm.js, local LLM, Ollama, MCP client, self-evolving RAG, Windows code editor"
+      content="Zeor IDE, agentic AI IDE, Rust IDE, Tauri v2 IDE, Monaco Editor, xterm.js, local LLM IDE, Ollama IDE, MCP client, self-evolving RAG, VS Code alternative, Windows AI code editor"
     />
     <meta name="author" content="Om Yarewar" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <link rel="canonical" href="https://omyarewar110.github.io/zeor-ide/" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="LLMs Context"
+      href="https://omyarewar110.github.io/zeor-ide/llms.txt"
+    />
+    <meta property="og:site_name" content="Zeor IDE" />
     <meta property="og:title" content="Zeor IDE — Rust-Native Agentic AI Desktop IDE" />
     <meta
       property="og:description"
@@ -20,6 +32,79 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://omyarewar110.github.io/zeor-ide/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Zeor IDE — Rust-Native Agentic AI Desktop IDE" />
+    <meta
+      name="twitter:description"
+      content="Lightweight Tauri v2 + Rust AI IDE for Windows x64 with Ollama/OpenAI/Anthropic/Gemini support, ConPTY terminal, and isolated RAG memory."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Zeor IDE",
+            "applicationCategory": "DeveloperApplication",
+            "applicationSubCategory": "Integrated Development Environment",
+            "operatingSystem": "Windows 10, Windows 11 (x64)",
+            "softwareVersion": "0.1.0",
+            "url": "https://omyarewar110.github.io/zeor-ide/",
+            "downloadUrl": "https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.0/Zeor-IDE-0.1.0-x64-setup.exe",
+            "installUrl": "https://github.com/OmYarewar110/zeor-ide/releases/download/v0.1.0/Zeor-IDE-0.1.0-x64-setup.exe",
+            "codeRepository": "https://github.com/OmYarewar110/zeor-ide",
+            "description": "Rust-native agentic AI desktop IDE built with Tauri v2, React 19, Monaco Editor, and xterm.js featuring multi-provider cloud/local LLMs, separated vector RAG memory, ConPTY terminals, and VS Code workflows.",
+            "author": {
+              "@type": "Person",
+              "name": "Om Yarewar",
+              "url": "https://github.com/OmYarewar110"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is Zeor IDE?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Zeor IDE is a Rust-native agentic AI desktop IDE built with Tauri v2, React 19, Monaco Editor, and xterm.js for Windows x64. It integrates multi-provider LLMs, ConPTY terminal execution, separated vector RAG memory, MCP tooling, and VS Code keyboard workflows."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which cloud and local AI models does Zeor IDE support?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Zeor IDE connects to OpenAI, Anthropic Claude, NVIDIA NIM, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, Ollama, LM Studio, and any custom OpenAI-compatible endpoint URL and model ID."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does Zeor IDE prevent AI memory from bloating the context window?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Zeor IDE stores learned Skills, Custom Tools, Harness Execution Patterns, and Old/New/Combined/User Screenshots in separated vector stores with token-budgeted retrieval and per-vector or full memory reset controls in Settings."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I install Zeor IDE on Windows?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Download Zeor-IDE-0.1.0-x64-setup.exe (12.28 MB NSIS installer) or zeor-ide.exe (19.48 MB portable executable) from GitHub Releases and launch directly on Windows 10 or Windows 11 with WebView2."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -46,6 +131,7 @@
           <a href="#capabilities">Capabilities</a>
           <a href="#architecture">Architecture</a>
           <a href="#shortcuts">Shortcuts</a>
+          <a href="#faq">FAQ</a>
           <a href="#download">Download</a>
         </nav>
 
@@ -313,7 +399,38 @@
         </div>
       </section>
 
-      <section id="download" class="section section-alt">
+      <section id="faq" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <h2>Frequently asked questions</h2>
+            <p>Direct answers on capabilities, supported LLMs, separated RAG memory, and Windows installation.</p>
+          </div>
+
+          <div class="faq-grid">
+            <article class="faq-item">
+              <h3>What is Zeor IDE?</h3>
+              <p>Zeor IDE is a Rust-native agentic AI desktop IDE built with Tauri v2, React 19, Monaco Editor, and xterm.js for Windows x64. It pairs VS Code shortcuts and multi-format previews with autonomous AI tooling, ConPTY shells, and Git checkpoints.</p>
+            </article>
+
+            <article class="faq-item">
+              <h3>Which cloud and local AI models does Zeor IDE support?</h3>
+              <p>Zeor IDE connects to OpenAI, Anthropic Claude, NVIDIA NIM, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, Ollama, LM Studio, and any custom OpenAI-compatible server by endpoint URL and model ID.</p>
+            </article>
+
+            <article class="faq-item">
+              <h3>How does Zeor IDE prevent context window bloat?</h3>
+              <p>Learned Skills, Custom Tools, Harness Patterns, and Screenshots live in separated vector RAG stores with token-budgeted retrieval. Any vector scope or the entire memory store can be reset inside Settings.</p>
+            </article>
+
+            <article class="faq-item">
+              <h3>How do I install Zeor IDE on Windows?</h3>
+              <p>Download <code>Zeor-IDE-0.1.0-x64-setup.exe</code> (12.28 MB NSIS installer) or run the portable <code>zeor-ide.exe</code> (19.48 MB) directly on Windows 10 or Windows 11 with WebView2.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="download" class="section">
         <div class="container">
           <div class="section-head">
             <h2>Install Zeor IDE or build from source</h2>
