@@ -1,0 +1,24 @@
+[workspace]
+
+[package]
+name = "zeor-factory"
+version = "0.1.0"
+edition = "2021"
+description = "Headless Innodata AI Hackathon Track 1 Coding Task Factory & Harbor 0.25.x harness built on zeor-core"
+
+[[bin]]
+name = "zeor-factory"
+path = "src/main.rs"
+
+[dependencies]
+zeor-core = { path = "../src-tauri/zeor-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+similar = "2"
+ignore = "0.4"
+parking_lot = "0.12"
+dirs = "6"

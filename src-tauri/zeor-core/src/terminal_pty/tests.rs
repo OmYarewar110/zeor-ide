@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
 
+#[cfg(target_os = "windows")]
 #[test]
 fn detects_powershell_profile_and_spawns_pty() {
     let mgr = TerminalManager::new();
@@ -63,6 +64,28 @@ fn detects_powershell_profile_and_spawns_pty() {
     let captured = output.lock().clone();
     assert!(captured.contains("ZEOR_PTY_OK"), "PTY output was: {captured:?}");
     mgr.close(&sid).unwrap();
+}
+
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn detects_unix_shell_profile_and_runs_harness() {
+    let mgr = TerminalManager::new();
+    let profiles = mgr.list_profiles();
+    assert!(!profiles.is_empty());
+    assert!(profiles.iter().any(|p| p.kind == "sh"));
+
+    let dir = tempdir().unwrap();
+    let (code, output) = mgr
+        .run_harness_command(
+            dir.path(),
+            dir.path(),
+            "echo ZEOR_UNIX_OK",
+            "linux",
+            Duration::from_secs(10),
+        )
+        .unwrap();
+    assert_eq!(code, 0);
+    assert!(output.contains("ZEOR_UNIX_OK"), "output was: {output:?}");
 }
 
 #[test]

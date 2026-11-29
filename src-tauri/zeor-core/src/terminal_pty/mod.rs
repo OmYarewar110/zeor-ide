@@ -226,29 +226,25 @@ impl TerminalManager {
         };
 
         let pty_system = native_pty_system();
-        let pair = pty_system
-            .openpty(PtySize {
-                rows: 30,
-                cols: 120,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| ZeorError::new("PTY_ERROR", format!("Failed opening harness PTY: {e}"), false))?;
-
         let launch_cwd = clean_windows_cwd(cwd);
         let root_clean = clean_windows_cwd(workspace_root);
+
+        #[cfg(not(target_os = "windows"))]
+        let mut cmd = {
+            let _ = shell;
+            let mut c = CommandBuilder::new("sh");
+            c.args(["-lc", command]);
+            c
+        };
+        #[cfg(target_os = "windows")]
         let mut cmd = if shell == "linux" {
             let mut c = CommandBuilder::new("wsl.exe");
             c.args(["bash", "-lc", command]);
             c
-        } else if cfg!(windows) {
+        } else {
             let mut c = CommandBuilder::new("powershell.exe");
             let wrapped = format!("{command}; exit $LASTEXITCODE");
             c.args(["-NoProfile", "-NonInteractive", "-Command", &wrapped]);
-            c
-        } else {
-            let mut c = CommandBuilder::new("sh");
-            c.args(["-lc", command]);
             c
         };
         cmd.cwd(&launch_cwd);
@@ -257,6 +253,30 @@ impl TerminalManager {
         cmd.env("ZEOR_WORKSPACE_ROOT", root_clean.to_string_lossy().as_ref());
 
         emit_sink(&format!("\r\n\x1b[36m[zeor-harness:{}]\x1b[0m $ {command}\r\n", launch_cwd.display()));
+
+        let pair_res = pty_system.openpty(PtySize {
+            rows: 30,
+            cols: 120,
+            pixel_width: 0,
+            pixel_height: 0,
+        });
+        #[cfg(not(target_os = "windows"))]
+        let pair = match pair_res {
+            Ok(p) => p,
+            Err(_) => {
+                // Lightweight headless Linux fallback when PTY devices (/dev/pts) are restricted.
+                return run_non_pty_unix_fallback(
+                    &launch_cwd,
+                    &root_clean,
+                    command,
+                    timeout,
+                    &sink,
+                );
+            }
+        };
+        #[cfg(target_os = "windows")]
+        let pair = pair_res
+            .map_err(|e| ZeorError::new("PTY_ERROR", format!("Failed opening harness PTY: {e}"), false))?;
 
         let mut child = pair.slave.spawn_command(cmd).map_err(|e| {
             ZeorError::new("CMD_SPAWN_ERROR", format!("Failed spawning harness PTY command: {e}"), false)
@@ -362,6 +382,67 @@ fn strip_ansi_sequences(raw: &str) -> String {
         }
     }
     out.trim().to_string()
+}
+
+/// Lightweight headless Unix execution fallback used when a container lacks `/dev/pts` PTY access.
+#[cfg(not(target_os = "windows"))]
+fn run_non_pty_unix_fallback(
+    launch_cwd: &Path,
+    workspace_root: &Path,
+    command: &str,
+    timeout: std::time::Duration,
+    sink: &Option<HarnessOutputSink>,
+) -> ZeorResult<(i32, String)> {
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new("sh")
+        .args(["-lc", command])
+        .current_dir(launch_cwd)
+        .env("TERM", "xterm-256color")
+        .env("ZEOR_HARNESS_PTY", "0")
+        .env("ZEOR_WORKSPACE_ROOT", workspace_root.to_string_lossy().as_ref())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            ZeorError::new("CMD_SPAWN_ERROR", format!("Failed spawning sh command: {e}"), false)
+        })?;
+
+    let started = std::time::Instant::now();
+    loop {
+        if let Ok(Some(_)) = child.try_wait() {
+            let out = child.wait_with_output().map_err(|e| {
+                ZeorError::new("CMD_JOIN_ERROR", format!("Failed collecting sh output: {e}"), false)
+            })?;
+            let code = out.status.code().unwrap_or(-1);
+            let combined = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let clean = strip_ansi_sequences(&combined);
+            if let Some(ref cb) = sink {
+                if !clean.is_empty() {
+                    cb(clean.clone());
+                }
+                cb(format!("\x1b[90m[exit {code}]\x1b[0m\r\n"));
+            }
+            return Ok((code, clean));
+        }
+        if started.elapsed() >= timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(ZeorError::new(
+                "CMD_TIMEOUT",
+                format!(
+                    "Command timed out after {} seconds in Zeor harness shell",
+                    timeout.as_secs()
+                ),
+                true,
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
 }
 
 /// Strip Windows verbatim `\\?\` UNC prefix from canonicalized paths so PowerShell's

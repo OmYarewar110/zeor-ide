@@ -554,20 +554,24 @@ pub async fn execute_tool_with_runtime(
             }
 
             let cmd_future = tokio::task::spawn_blocking(move || {
+                #[cfg(target_os = "windows")]
                 let mut cmd = if shell == "linux" {
                     let mut c = Command::new("wsl.exe");
                     c.args(["bash", "-lc", &cmd_str]);
                     c
-                } else if cfg!(windows) {
+                } else {
                     let mut c = Command::new("powershell.exe");
                     c.args(["-NoProfile", "-Command", &cmd_str]);
                     c
-                } else {
+                };
+                #[cfg(not(target_os = "windows"))]
+                let mut cmd = {
+                    let _ = shell;
                     let mut c = Command::new("sh");
                     c.args(["-lc", &cmd_str]);
                     c
                 };
-                #[cfg(windows)]
+                #[cfg(target_os = "windows")]
                 {
                     use std::os::windows::process::CommandExt;
                     const CREATE_NO_WINDOW: u32 = 0x0800_0000;

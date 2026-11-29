@@ -6,7 +6,9 @@ dist-ssr/
 
 # Rust & Tauri
 src-tauri/target/
+zeor-factory/target/
 src-tauri/gen/
+generated_tasks/
 *.pdb
 
 # Workspace Runtime & Local State

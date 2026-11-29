@@ -1836,18 +1836,39 @@ pub fn capture_browser_screenshot_in_dir(
 }
 
 pub(crate) fn find_headless_browser() -> Option<String> {
-    let candidates = [
+    #[cfg(target_os = "windows")]
+    let candidates: &[&str] = &[
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        "google-chrome",
-        "chromium",
-        "msedge",
+    ];
+    #[cfg(not(target_os = "windows"))]
+    let candidates: &[&str] = &[
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/local/bin/chromium",
+        "/usr/local/bin/google-chrome",
     ];
     for c in candidates {
         if Path::new(c).is_file() {
-            return Some(c.to_string());
+            return Some((*c).to_string());
+        }
+    }
+    let names: &[&str] = if cfg!(target_os = "windows") {
+        &["chrome.exe", "msedge.exe"]
+    } else {
+        &["google-chrome", "chromium", "chromium-browser", "msedge"]
+    };
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for name in names {
+                let p = dir.join(name);
+                if p.is_file() {
+                    return Some(p.to_string_lossy().to_string());
+                }
+            }
         }
     }
     None

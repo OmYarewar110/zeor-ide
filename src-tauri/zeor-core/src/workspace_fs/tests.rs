@@ -47,7 +47,10 @@ fn workspace_blocks_path_traversal_and_binary_reads() {
     assert!(escape.is_err());
     assert_eq!(escape.unwrap_err().code, "PATH_OUT_OF_SCOPE");
 
+    #[cfg(target_os = "windows")]
     let abs_outside = resolve_confined_path(proj_dir.path(), "C:\\Windows\\System32\\drivers\\etc\\hosts");
+    #[cfg(not(target_os = "windows"))]
+    let abs_outside = resolve_confined_path(proj_dir.path(), "/etc/hosts");
     assert!(abs_outside.is_err());
 
     fs::write(proj_dir.path().join("bin.dat"), [0u8, 159, 146, 150]).unwrap();
