@@ -113,13 +113,14 @@ pub fn agent_tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "run_command".to_string(),
-            description: "Execute a PowerShell or shell command in the workspace root (or optional relative cwd).".to_string(),
+            description: "Execute a shell command in the workspace root (or optional relative cwd). Streams output live to Zeor IDE's Agent Harness terminal; supports PowerShell, cmd ('&&' chains work automatically), and Linux shells with configurable timeout_secs (default 90s).".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "command": { "type": "string" },
-                    "shell": { "type": "string", "enum": ["powershell", "cmd"] },
-                    "cwd": { "type": "string" }
+                    "shell": { "type": "string", "enum": ["powershell", "cmd", "linux"] },
+                    "cwd": { "type": "string" },
+                    "timeout_secs": { "type": "integer", "minimum": 5, "maximum": 300 }
                 },
                 "required": ["command"]
             }),
@@ -535,6 +536,11 @@ pub async fn execute_tool_with_runtime(
                 .and_then(|v| v.as_str())
                 .unwrap_or("powershell")
                 .to_string();
+            let timeout_secs = args
+                .get("timeout_secs")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(90)
+                .clamp(5, 300);
             let root = workspace.active_root()?;
             let work_dir = match args.get("cwd").and_then(|v| v.as_str()) {
                 Some(sub) if !sub.trim().is_empty() => resolve_confined_path(&root, sub)?,
@@ -543,7 +549,13 @@ pub async fn execute_tool_with_runtime(
 
             if let Some(tm) = terminals {
                 let (code, pty_out) = tokio::task::block_in_place(|| {
-                    tm.run_harness_command(&root, &work_dir, &cmd_str, &shell, Duration::from_secs(30))
+                    tm.run_harness_command(
+                        &root,
+                        &work_dir,
+                        &cmd_str,
+                        &shell,
+                        Duration::from_secs(timeout_secs),
+                    )
                 })?;
                 let combined = format!("exit_code: {code}\noutput:\n{pty_out}");
                 return Ok(ToolExecutionOutput {
@@ -553,49 +565,17 @@ pub async fn execute_tool_with_runtime(
                 });
             }
 
-            let cmd_future = tokio::task::spawn_blocking(move || {
-                #[cfg(target_os = "windows")]
-                let mut cmd = if shell == "linux" {
-                    let mut c = Command::new("wsl.exe");
-                    c.args(["bash", "-lc", &cmd_str]);
-                    c
-                } else {
-                    let mut c = Command::new("powershell.exe");
-                    c.args(["-NoProfile", "-Command", &cmd_str]);
-                    c
-                };
-                #[cfg(not(target_os = "windows"))]
-                let mut cmd = {
-                    let _ = shell;
-                    let mut c = Command::new("sh");
-                    c.args(["-lc", &cmd_str]);
-                    c
-                };
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                    cmd.creation_flags(CREATE_NO_WINDOW);
-                }
-                cmd.current_dir(&work_dir).output()
-            });
-
-            let output_res = tokio::time::timeout(Duration::from_secs(30), cmd_future)
-                .await
-                .map_err(|_| {
-                    ZeorError::new(
-                        "CMD_TIMEOUT",
-                        "Command timed out after 30 seconds (use the bottom terminal for long-running servers)",
-                        true,
-                    )
-                })?
-                .map_err(|e| ZeorError::new("CMD_JOIN_ERROR", format!("Command task failed: {e}"), false))?
-                .map_err(|e| ZeorError::new("CMD_SPAWN_ERROR", format!("Failed running command: {e}"), false))?;
-
-            let stdout = String::from_utf8_lossy(&output_res.stdout);
-            let stderr = String::from_utf8_lossy(&output_res.stderr);
-            let code = output_res.status.code().unwrap_or(-1);
-            let combined = format!("exit_code: {code}\nstdout:\n{stdout}\nstderr:\n{stderr}");
+            let tm = crate::terminal_pty::TerminalManager::new();
+            let (code, pty_out) = tokio::task::block_in_place(|| {
+                tm.run_harness_command(
+                    &root,
+                    &work_dir,
+                    &cmd_str,
+                    &shell,
+                    Duration::from_secs(timeout_secs),
+                )
+            })?;
+            let combined = format!("exit_code: {code}\noutput:\n{pty_out}");
             Ok(ToolExecutionOutput {
                 output: combined.chars().take(12_000).collect(),
                 changed_file: None,

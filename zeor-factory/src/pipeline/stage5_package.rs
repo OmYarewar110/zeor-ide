@@ -50,6 +50,24 @@ pub fn run_stage5_package(
         write_lf_executable(&sol_dir.join("solve.sh"), &solve_sh)?;
         write_lf_executable(&tests_dir.join("test.sh"), &test_sh)?;
 
+        let fail_to_pass_paths: Vec<&str> =
+            bundle.test_files.iter().map(|(p, _)| p.as_str()).collect();
+        let fail_to_pass_json = serde_json::to_string_pretty(&serde_json::json!({
+            "task_slug": bundle.blueprint.slug,
+            "base_commit": profile.base_commit,
+            "test_files": fail_to_pass_paths,
+        }))
+        .map_err(|e| format!("Failed serializing fail_to_pass.json: {e}"))?;
+        let pass_to_pass_json = serde_json::to_string_pretty(&serde_json::json!({
+            "task_slug": bundle.blueprint.slug,
+            "base_commit": profile.base_commit,
+            "baseline_test_command": profile.spec.baseline_smoke_command,
+            "test_files": profile.test_files,
+        }))
+        .map_err(|e| format!("Failed serializing pass_to_pass.json: {e}"))?;
+        write_lf_file(&tests_dir.join("fail_to_pass.json"), &fail_to_pass_json)?;
+        write_lf_file(&tests_dir.join("pass_to_pass.json"), &pass_to_pass_json)?;
+
         for (rel_payload, content) in copied_tests {
             write_lf_file(&tests_dir.join(rel_payload), &content)?;
         }
@@ -277,6 +295,8 @@ pub fn validate_tasks_directory(
             dir.join("environment/Dockerfile"),
             dir.join("solution/solve.sh"),
             dir.join("tests/test.sh"),
+            dir.join("tests/fail_to_pass.json"),
+            dir.join("tests/pass_to_pass.json"),
         ] {
             if !req.is_file() {
                 return Err(format!(

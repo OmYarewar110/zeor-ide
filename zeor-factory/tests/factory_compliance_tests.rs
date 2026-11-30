@@ -213,4 +213,6 @@ async fn end_to_end_offline_demo_pipeline_produces_5_compliant_harbor_bundles() 
     let test_sh = fs::read_to_string(first_dir.join("tests/test.sh")).unwrap();
     assert!(!test_sh.contains("\r\n"));
     assert!(test_sh.contains("/logs/verifier/reward.txt"));
+    assert!(first_dir.join("tests/fail_to_pass.json").is_file());
+    assert!(first_dir.join("tests/pass_to_pass.json").is_file());
 }

@@ -791,6 +791,9 @@ export function App() {
           };
         });
       } else if (ev.type === 'tool_start') {
+        if (ev.tool_name === 'run_command') {
+          setShowTerminal(true);
+        }
         const args = ev.arguments as { path?: string } | undefined;
         if (args?.path && (ev.tool_name === 'write_file' || ev.tool_name === 'edit_file')) {
           setAgentEditingPath(args.path);
@@ -1468,24 +1471,29 @@ export function App() {
             />
           </Suspense>
 
-          {showTerminal && (
-            <>
-              <div
-                role="separator"
-                aria-orientation="horizontal"
-                className="zeor-splitter"
-                onMouseDown={startVerticalDrag}
-                style={{ height: 4, cursor: 'row-resize', background: 'transparent', flexShrink: 0 }}
+          <>
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              className="zeor-splitter"
+              onMouseDown={startVerticalDrag}
+              style={{
+                display: showTerminal ? 'block' : 'none',
+                height: 4,
+                cursor: 'row-resize',
+                background: 'transparent',
+                flexShrink: 0,
+              }}
+            />
+            <Suspense fallback={null}>
+              <TerminalDock
+                profiles={shellProfiles}
+                workspacePath={workspacePath}
+                height={terminalHeight}
+                visible={showTerminal}
               />
-              <Suspense fallback={null}>
-                <TerminalDock
-                  profiles={shellProfiles}
-                  workspacePath={workspacePath}
-                  height={terminalHeight}
-                />
-              </Suspense>
-            </>
-          )}
+            </Suspense>
+          </>
         </div>
 
         {showArtifacts && (

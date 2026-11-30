@@ -25,9 +25,15 @@ interface TerminalDockProps {
   profiles: ShellProfile[];
   workspacePath: string;
   height: number;
+  visible?: boolean;
 }
 
-export function TerminalDock({ profiles, workspacePath, height }: TerminalDockProps) {
+export function TerminalDock({
+  profiles,
+  workspacePath,
+  height,
+  visible = true,
+}: TerminalDockProps) {
   const [tabs, setTabs] = useState<TerminalTab[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string>(
@@ -174,6 +180,8 @@ export function TerminalDock({ profiles, workspacePath, height }: TerminalDockPr
           const term = new Terminal({
             cursorBlink: false,
             convertEol: true,
+            disableStdin: true,
+            scrollback: 5000,
             windowsPty: isWindows ? { backend: 'conpty', buildNumber: 22621 } : undefined,
             fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace",
             fontSize: 12,
@@ -206,9 +214,12 @@ export function TerminalDock({ profiles, workspacePath, height }: TerminalDockPr
               : [...prev, { sessionId: 'zeor-harness', label: 'Agent Harness', kind: 'harness' }],
           );
           setActiveId('zeor-harness');
+        } else if (entry && sessionId === 'zeor-harness') {
+          setActiveId((prev) => (prev === 'zeor-harness' ? prev : 'zeor-harness'));
         }
         if (entry && entry.opened) {
           entry.term.write(data);
+          entry.term.scrollToBottom();
         } else {
           const buf = pendingOutputRef.current.get(sessionId) ?? [];
           buf.push(data);
@@ -243,10 +254,10 @@ export function TerminalDock({ profiles, workspacePath, height }: TerminalDockPr
     };
   }, []);
 
-  // Open terminal ONLY when visible in the DOM, flush buffered output, and sync exact ConPTY dimensions
+  // Open terminal ONLY when visible in the DOM with non-zero dimensions, flush buffered output, and sync ConPTY size
   useEffect(() => {
     const host = containerRef.current;
-    if (!host) return;
+    if (!host || !visible) return;
 
     for (const [sid, entry] of termsRef.current.entries()) {
       entry.wrapperEl.style.display = sid === activeId ? 'block' : 'none';
@@ -256,45 +267,51 @@ export function TerminalDock({ profiles, workspacePath, height }: TerminalDockPr
     const entry = termsRef.current.get(activeId);
     if (!entry) return;
 
-    if (!entry.opened) {
-      if (entry.wrapperEl.parentElement !== host) {
-        host.appendChild(entry.wrapperEl);
-      }
-      entry.wrapperEl.style.display = 'block';
-      entry.term.open(entry.wrapperEl);
-      entry.opened = true;
-
-      const buffered = pendingOutputRef.current.get(activeId);
-      if (buffered && buffered.length > 0) {
-        for (const chunk of buffered) {
-          entry.term.write(chunk);
-        }
-        pendingOutputRef.current.delete(activeId);
-      }
-    }
-
-    let rafId: number | null = null;
-    const syncSize = () => {
-      rafId = null;
+    const ensureOpenedAndFit = () => {
       if (!host.isConnected || host.clientWidth < 40 || host.clientHeight < 24) return;
+      if (!entry.opened) {
+        if (entry.wrapperEl.parentElement !== host) {
+          host.appendChild(entry.wrapperEl);
+        }
+        entry.wrapperEl.style.display = 'block';
+        entry.term.open(entry.wrapperEl);
+        entry.opened = true;
+
+        const buffered = pendingOutputRef.current.get(activeId);
+        if (buffered && buffered.length > 0) {
+          for (const chunk of buffered) {
+            entry.term.write(chunk);
+          }
+          pendingOutputRef.current.delete(activeId);
+          entry.term.scrollToBottom();
+        }
+      }
       entry.fit.fit();
       const cols = Math.max(20, entry.term.cols);
       const rows = Math.max(4, entry.term.rows);
       if (cols !== entry.lastCols || rows !== entry.lastRows) {
         entry.lastCols = cols;
         entry.lastRows = rows;
-        void ipc.resizeTerminal(activeId, cols, rows);
+        if (activeId !== 'zeor-harness') {
+          void ipc.resizeTerminal(activeId, cols, rows);
+        }
       }
     };
 
-    rafId = window.requestAnimationFrame(() => {
-      syncSize();
-      entry.term.focus();
+    let rafId: number | null = window.requestAnimationFrame(() => {
+      rafId = null;
+      ensureOpenedAndFit();
+      if (activeId !== 'zeor-harness') {
+        entry.term.focus();
+      }
     });
 
     const observer = new ResizeObserver(() => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(syncSize);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        ensureOpenedAndFit();
+      });
     });
     observer.observe(host);
 
@@ -302,7 +319,7 @@ export function TerminalDock({ profiles, workspacePath, height }: TerminalDockPr
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       observer.disconnect();
     };
-  }, [activeId, height]);
+  }, [activeId, height, visible]);
 
   const closeTab = async (sid: string) => {
     if (isTauriRuntime()) {
@@ -326,13 +343,14 @@ export function TerminalDock({ profiles, workspacePath, height }: TerminalDockPr
   return (
     <section
       aria-label="Integrated Terminal"
+      aria-hidden={!visible}
       className="anim-panel-bottom"
       style={{
         height,
         minHeight: 120,
         background: 'var(--bg-deepest)',
         borderTop: '1px solid var(--hairline)',
-        display: 'flex',
+        display: visible ? 'flex' : 'none',
         flexDirection: 'column',
         flexShrink: 0,
       }}
@@ -411,6 +429,7 @@ export function TerminalDock({ profiles, workspacePath, height }: TerminalDockPr
               title="Clear terminal"
               aria-label="Clear terminal"
               onClick={() => {
+                pendingOutputRef.current.delete(activeId);
                 const entry = termsRef.current.get(activeId);
                 entry?.term.clear();
                 entry?.term.focus();

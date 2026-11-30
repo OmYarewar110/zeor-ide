@@ -209,7 +209,7 @@ impl TerminalManager {
         }
     }
 
-    /// Executes a workspace-confined command inside Zeor IDE's native PTY harness and streams output live to `harness_sink` (`zeor-harness` tab).
+    /// Executes a workspace-confined command in Zeor IDE's headless pipe harness and streams output live to `harness_sink` (`zeor-harness` tab).
     pub fn run_harness_command(
         &self,
         workspace_root: &Path,
@@ -218,6 +218,9 @@ impl TerminalManager {
         shell: &str,
         timeout: std::time::Duration,
     ) -> ZeorResult<(i32, String)> {
+        use std::io::Read;
+        use std::process::{Command, Stdio};
+
         let sink = self.harness_sink.lock().clone();
         let emit_sink = |chunk: &str| {
             if let Some(ref cb) = sink {
@@ -225,104 +228,108 @@ impl TerminalManager {
             }
         };
 
-        let pty_system = native_pty_system();
         let launch_cwd = clean_windows_cwd(cwd);
         let root_clean = clean_windows_cwd(workspace_root);
 
-        #[cfg(not(target_os = "windows"))]
-        let mut cmd = {
-            let _ = shell;
-            let mut c = CommandBuilder::new("sh");
-            c.args(["-lc", command]);
-            c
-        };
+        let mut cmd: Command = build_harness_process_command(command, shell);
+        cmd.current_dir(&launch_cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("TERM", "dumb")
+            .env("CI", "1")
+            .env("NO_COLOR", "1")
+            .env("FORCE_COLOR", "0")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("PYTHONUNBUFFERED", "1")
+            .env("PIP_NO_INPUT", "1")
+            .env("NPM_CONFIG_YES", "true")
+            .env("ZEOR_HARNESS_PTY", "1")
+            .env("ZEOR_WORKSPACE_ROOT", root_clean.to_string_lossy().as_ref());
+
         #[cfg(target_os = "windows")]
-        let mut cmd = if shell == "linux" {
-            let mut c = CommandBuilder::new("wsl.exe");
-            c.args(["bash", "-lc", command]);
-            c
-        } else {
-            let mut c = CommandBuilder::new("powershell.exe");
-            let wrapped = format!("{command}; exit $LASTEXITCODE");
-            c.args(["-NoProfile", "-NonInteractive", "-Command", &wrapped]);
-            c
-        };
-        cmd.cwd(&launch_cwd);
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("ZEOR_HARNESS_PTY", "1");
-        cmd.env("ZEOR_WORKSPACE_ROOT", root_clean.to_string_lossy().as_ref());
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
 
-        emit_sink(&format!("\r\n\x1b[36m[zeor-harness:{}]\x1b[0m $ {command}\r\n", launch_cwd.display()));
+        emit_sink(&format!(
+            "\r\n\x1b[36m[zeor-harness:{}]\x1b[0m $ {}\r\n",
+            launch_cwd.display(),
+            command
+        ));
 
-        let pair_res = pty_system.openpty(PtySize {
-            rows: 30,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        });
-        #[cfg(not(target_os = "windows"))]
-        let pair = match pair_res {
-            Ok(p) => p,
-            Err(_) => {
-                // Lightweight headless Linux fallback when PTY devices (/dev/pts) are restricted.
-                return run_non_pty_unix_fallback(
-                    &launch_cwd,
-                    &root_clean,
-                    command,
-                    timeout,
-                    &sink,
-                );
-            }
-        };
-        #[cfg(target_os = "windows")]
-        let pair = pair_res
-            .map_err(|e| ZeorError::new("PTY_ERROR", format!("Failed opening harness PTY: {e}"), false))?;
-
-        let mut child = pair.slave.spawn_command(cmd).map_err(|e| {
-            ZeorError::new("CMD_SPAWN_ERROR", format!("Failed spawning harness PTY command: {e}"), false)
-        })?;
-        drop(pair.slave);
-
-        let mut reader = pair.master.try_clone_reader().map_err(|e| {
-            ZeorError::new("PTY_READER_ERROR", format!("Failed reading harness PTY: {e}"), false)
+        let mut child = cmd.spawn().map_err(|e| {
+            ZeorError::new(
+                "CMD_SPAWN_ERROR",
+                format!("Failed spawning harness command: {e}"),
+                false,
+            )
         })?;
 
-        let (tx, rx) = std::sync::mpsc::channel::<String>();
-        let reader_handle = thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            loop {
-                match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        let s = String::from_utf8_lossy(&buf[..n]).to_string();
-                        if tx.send(s).is_err() {
-                            break;
-                        }
+        let (tx, rx) = std::sync::mpsc::channel::<(bool, String)>();
+
+        let out_handle = child.stdout.take().map(|mut stdout| {
+            let tx_out = tx.clone();
+            thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = stdout.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
+                    if tx_out.send((false, text)).is_err() {
+                        break;
                     }
                 }
-            }
+            })
         });
+
+        let err_handle = child.stderr.take().map(|mut stderr| {
+            let tx_err = tx.clone();
+            thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = stderr.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
+                    if tx_err.send((true, text)).is_err() {
+                        break;
+                    }
+                }
+            })
+        });
+        drop(tx);
 
         let started = std::time::Instant::now();
         let mut raw_output = String::new();
         let exit_code: i32;
 
         loop {
-            while let Ok(chunk) = rx.try_recv() {
-                emit_sink(&chunk);
+            while let Ok((is_err, chunk)) = rx.try_recv() {
+                let term_chunk = chunk.replace("\r\n", "\n").replace('\n', "\r\n");
+                if is_err {
+                    emit_sink(&format!("\x1b[33m{term_chunk}\x1b[0m"));
+                } else {
+                    emit_sink(&term_chunk);
+                }
                 if raw_output.len() < 48_000 {
                     raw_output.push_str(&chunk);
                 }
             }
             if let Ok(Some(status)) = child.try_wait() {
-                exit_code = status.exit_code() as i32;
+                exit_code = status.code().unwrap_or(-1);
                 break;
             }
             if started.elapsed() >= timeout {
                 let _ = child.kill();
-                emit_sink("\r\n\x1b[31m[zeor-harness] timed out\x1b[0m\r\n");
-                drop(pair.master);
-                let _ = reader_handle.join();
+                let _ = child.wait();
+                emit_sink(&format!(
+                    "\r\n\x1b[31m[zeor-harness] timed out after {}s\x1b[0m\r\n",
+                    timeout.as_secs()
+                ));
                 return Err(ZeorError::new(
                     "CMD_TIMEOUT",
                     format!(
@@ -332,23 +339,118 @@ impl TerminalManager {
                     true,
                 ));
             }
-            std::thread::sleep(std::time::Duration::from_millis(25));
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
 
-        drop(pair.master);
-        let _ = reader_handle.join();
-        while let Ok(chunk) = rx.try_recv() {
-            emit_sink(&chunk);
-            if raw_output.len() < 48_000 {
-                raw_output.push_str(&chunk);
+        // Drain residual buffered output briefly without hanging if a grandchild inherited stdio.
+        let drain_deadline = std::time::Instant::now() + std::time::Duration::from_millis(300);
+        while std::time::Instant::now() < drain_deadline {
+            let mut got_any = false;
+            while let Ok((is_err, chunk)) = rx.try_recv() {
+                got_any = true;
+                let term_chunk = chunk.replace("\r\n", "\n").replace('\n', "\r\n");
+                if is_err {
+                    emit_sink(&format!("\x1b[33m{term_chunk}\x1b[0m"));
+                } else {
+                    emit_sink(&term_chunk);
+                }
+                if raw_output.len() < 48_000 {
+                    raw_output.push_str(&chunk);
+                }
+            }
+            let out_done = out_handle.as_ref().map(|h| h.is_finished()).unwrap_or(true);
+            let err_done = err_handle.as_ref().map(|h| h.is_finished()).unwrap_or(true);
+            if out_done && err_done && !got_any {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        if out_handle.as_ref().map(|h| h.is_finished()).unwrap_or(true) {
+            if let Some(h) = out_handle {
+                let _ = h.join();
+            }
+        }
+        if err_handle.as_ref().map(|h| h.is_finished()).unwrap_or(true) {
+            if let Some(h) = err_handle {
+                let _ = h.join();
             }
         }
 
         let clean = strip_ansi_sequences(&raw_output);
-        let code = exit_code;
-        emit_sink(&format!("\x1b[90m[exit {code}]\x1b[0m\r\n"));
-        Ok((code, clean))
+        emit_sink(&format!("\r\n\x1b[90m[exit {exit_code}]\x1b[0m\r\n"));
+        Ok((exit_code, clean))
     }
+}
+
+fn build_harness_process_command(command: &str, shell: &str) -> std::process::Command {
+    #[cfg(target_os = "windows")]
+    {
+        if shell.eq_ignore_ascii_case("linux") {
+            let mut c = std::process::Command::new("wsl.exe");
+            c.args(["bash", "-lc", command]);
+            return c;
+        }
+        if shell.eq_ignore_ascii_case("cmd") {
+            let mut c = std::process::Command::new("cmd.exe");
+            c.args(["/D", "/C", command]);
+            return c;
+        }
+
+        let uses_cmd_chain = (command.contains(" && ") || command.contains(" || "))
+            && !looks_like_powershell_script(command);
+        let has_pwsh = crate::terminal_pty::profiles::find_profile("pwsh").is_some();
+
+        if has_pwsh {
+            let mut c = std::process::Command::new("pwsh.exe");
+            let wrapped = wrap_powershell_exit_status(command);
+            c.args(["-NoProfile", "-NonInteractive", "-Command", &wrapped]);
+            return c;
+        }
+        if uses_cmd_chain {
+            let mut c = std::process::Command::new("cmd.exe");
+            c.args(["/D", "/C", command]);
+            return c;
+        }
+        let mut c = std::process::Command::new("powershell.exe");
+        let wrapped = wrap_powershell_exit_status(command);
+        c.args(["-NoProfile", "-NonInteractive", "-Command", &wrapped]);
+        c
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = shell;
+        let mut c = std::process::Command::new("sh");
+        c.args(["-lc", command]);
+        c
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn looks_like_powershell_script(cmd: &str) -> bool {
+    let lower = cmd.to_ascii_lowercase();
+    [
+        "$env:",
+        "$psversiontable",
+        "get-",
+        "set-",
+        "new-",
+        "remove-",
+        "write-",
+        "select-",
+        "invoke-",
+        "test-path",
+        "foreach-object",
+        "where-object",
+    ]
+    .iter()
+    .any(|tok| lower.contains(tok))
+}
+
+#[cfg(target_os = "windows")]
+fn wrap_powershell_exit_status(command: &str) -> String {
+    format!(
+        "$ErrorActionPreference = 'Continue'; $global:LASTEXITCODE = 0; {command}; $ok = $?; $code = if ($LASTEXITCODE -is [int]) {{ $LASTEXITCODE }} else {{ 0 }}; if (-not $ok -and $code -eq 0) {{ $code = 1 }}; exit $code"
+    )
 }
 
 fn strip_ansi_sequences(raw: &str) -> String {
@@ -382,67 +484,6 @@ fn strip_ansi_sequences(raw: &str) -> String {
         }
     }
     out.trim().to_string()
-}
-
-/// Lightweight headless Unix execution fallback used when a container lacks `/dev/pts` PTY access.
-#[cfg(not(target_os = "windows"))]
-fn run_non_pty_unix_fallback(
-    launch_cwd: &Path,
-    workspace_root: &Path,
-    command: &str,
-    timeout: std::time::Duration,
-    sink: &Option<HarnessOutputSink>,
-) -> ZeorResult<(i32, String)> {
-    use std::process::{Command, Stdio};
-
-    let mut child = Command::new("sh")
-        .args(["-lc", command])
-        .current_dir(launch_cwd)
-        .env("TERM", "xterm-256color")
-        .env("ZEOR_HARNESS_PTY", "0")
-        .env("ZEOR_WORKSPACE_ROOT", workspace_root.to_string_lossy().as_ref())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            ZeorError::new("CMD_SPAWN_ERROR", format!("Failed spawning sh command: {e}"), false)
-        })?;
-
-    let started = std::time::Instant::now();
-    loop {
-        if let Ok(Some(_)) = child.try_wait() {
-            let out = child.wait_with_output().map_err(|e| {
-                ZeorError::new("CMD_JOIN_ERROR", format!("Failed collecting sh output: {e}"), false)
-            })?;
-            let code = out.status.code().unwrap_or(-1);
-            let combined = format!(
-                "{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            );
-            let clean = strip_ansi_sequences(&combined);
-            if let Some(ref cb) = sink {
-                if !clean.is_empty() {
-                    cb(clean.clone());
-                }
-                cb(format!("\x1b[90m[exit {code}]\x1b[0m\r\n"));
-            }
-            return Ok((code, clean));
-        }
-        if started.elapsed() >= timeout {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(ZeorError::new(
-                "CMD_TIMEOUT",
-                format!(
-                    "Command timed out after {} seconds in Zeor harness shell",
-                    timeout.as_secs()
-                ),
-                true,
-            ));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
 }
 
 /// Strip Windows verbatim `\\?\` UNC prefix from canonicalized paths so PowerShell's

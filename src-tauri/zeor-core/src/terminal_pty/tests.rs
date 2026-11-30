@@ -93,3 +93,41 @@ fn strips_windows_unc_prefix_from_terminal_cwd() {
     let cleaned = super::clean_windows_cwd(std::path::Path::new(r"\\?\C:\Users\lenovo\Documents\L1\1"));
     assert_eq!(cleaned.to_string_lossy(), r"C:\Users\lenovo\Documents\L1\1");
 }
+
+#[test]
+fn harness_command_streams_chains_and_reports_nonzero_exit() {
+    let mgr = TerminalManager::new();
+    let streamed = Arc::new(Mutex::new(String::new()));
+    let streamed_clone = Arc::clone(&streamed);
+    mgr.set_harness_sink(move |chunk| {
+        streamed_clone.lock().push_str(&chunk);
+    });
+
+    let dir = tempdir().unwrap();
+    let (code, output) = mgr
+        .run_harness_command(
+            dir.path(),
+            dir.path(),
+            "echo ZEOR_CHAIN_1 && echo ZEOR_CHAIN_2",
+            "powershell",
+            Duration::from_secs(15),
+        )
+        .unwrap();
+    assert_eq!(code, 0, "chained output was: {output:?}");
+    assert!(output.contains("ZEOR_CHAIN_1") && output.contains("ZEOR_CHAIN_2"));
+
+    let sink_text = streamed.lock().clone();
+    assert!(sink_text.contains("[zeor-harness:"));
+    assert!(sink_text.contains("ZEOR_CHAIN_1"));
+
+    let (fail_code, _) = mgr
+        .run_harness_command(
+            dir.path(),
+            dir.path(),
+            "exit 7",
+            "powershell",
+            Duration::from_secs(15),
+        )
+        .unwrap();
+    assert_ne!(fail_code, 0, "non-zero shell exit must propagate cleanly");
+}
